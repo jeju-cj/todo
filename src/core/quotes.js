@@ -132,7 +132,7 @@ const KFILMS = [
 ];
 
 export const QUOTES = [
-  ...PROVERBS.map((text) => ({ text, source: '속담' })),
+  ...PROVERBS.map((text) => ({ text, source: '' })),
   ...ADS.map(([text, original, who]) => ({ text, source: `${original}\n${who}` })),
   ...FILMS.map(([text, original, film, year]) => ({ text, source: `${original}\n영화 「${film}」 · ${year}` })),
   ...KFILMS.map(([text, film, year]) => ({ text, source: `영화 「${film}」 · ${year}` })),
