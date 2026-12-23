@@ -56,6 +56,11 @@ public final class Pick {
         return low;
     }
 
+    // 꽉 차는 크기에서 고른 비율(40~100%)만큼 줄인다
+    public static int scale(int fit, int percent, int min) {
+        return Math.max(min, fit * Math.max(40, Math.min(100, percent)) / 100);
+    }
+
     // 문구 목록이 아니면 null
     public static List<String> parse(String body) {
         List<String> list = new ArrayList<String>();

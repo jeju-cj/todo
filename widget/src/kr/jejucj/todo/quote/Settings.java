@@ -22,6 +22,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Calendar;
@@ -46,6 +47,7 @@ public class Settings extends Activity {
     private final LinearLayout[] fonts = new LinearLayout[Style.FONT_NAMES.length];
     private final LinearLayout[] taps = new LinearLayout[Tap.NAMES.length];
     private HorizontalScrollView fontScroll;
+    private TextView scaleValue;
 
     private boolean adding() { return widgetId != AppWidgetManager.INVALID_APPWIDGET_ID; }
 
@@ -68,6 +70,7 @@ public class Settings extends Activity {
             dots[i].setContentDescription((backTab ? "배경 " : "글자 ") + names[i]);
         }
         for (int i = 0; i < fonts.length; i++) ui.select(fonts[i], i == style.font);
+        scaleValue.setText(style.scale >= 100 ? "자동" : style.scale + "%");
         for (int i = 0; i < taps.length; i++) {
             ((TextView) taps[i].getChildAt(0)).setText(i == Tap.APP && tap == Tap.APP && !app.isEmpty() ? label(app) + " 열기" : Tap.NAMES[i]);
             ui.select(taps[i], i == tap);
@@ -199,6 +202,36 @@ public class Settings extends Activity {
         box.addView(fontScroll);
     }
 
+    private void buildScale(LinearLayout page) {
+        LinearLayout head = new LinearLayout(this);
+        head.addView(ui.label("글자 크기"), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        scaleValue = ui.text("", 14, Ui.INK, true);
+        scaleValue.setPadding(0, 0, ui.dp(4), ui.dp(8));
+        head.addView(scaleValue);
+        LinearLayout box = ui.section(page, head);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        row.addView(ui.text("가", 12, Ui.INK, false));
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(60); // 40% ~ 100%
+        bar.setProgress(Math.max(0, Math.min(60, style.scale - 40)));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.INK));
+        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.INK));
+        bar.setContentDescription("글자 크기");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int value, boolean user) {
+                style.scale = 40 + value;
+                show();
+            }
+            public void onStartTrackingTouch(SeekBar b) {}
+            public void onStopTrackingTouch(SeekBar b) {}
+        });
+        row.addView(bar, new LinearLayout.LayoutParams(0, ui.dp(36), 1));
+        row.addView(ui.text("가", 22, Ui.INK, false));
+        box.addView(row);
+    }
+
     private void buildTaps(LinearLayout page) {
         LinearLayout box = ui.section(page, ui.label("위젯을 누르면"));
         LinearLayout row = new LinearLayout(this);
@@ -325,6 +358,7 @@ public class Settings extends Activity {
         if (!adding()) buildSizes(page);
         buildColors(page);
         buildFonts(page);
+        buildScale(page);
         buildTaps(page);
 
         ScrollView scroll = new ScrollView(this);

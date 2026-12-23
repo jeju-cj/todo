@@ -28,6 +28,11 @@ public class PickTest {
         check(Pick.fit("가나다라마바사아", 40, 400, 1.0f, 4, 100, sized) == 5, "낱말을 쪼개지 않는 크기로");
         check(Pick.fit("가나다라마바사아자차", 20, 20, 1.0f, 8, 100, sized) == 8, "아무리 좁아도 최소 크기");
 
+        check(Pick.scale(100, 100, 9) == 100, "자동은 꽉 차게");
+        check(Pick.scale(100, 60, 9) == 60, "고른 비율로 줄임");
+        check(Pick.scale(20, 40, 9) == 9, "최소 크기 아래로는 안 줄임");
+        check(Pick.scale(100, 250, 9) == 100 && Pick.scale(100, 0, 9) == 40, "범위를 벗어난 값");
+
         StringBuilder ok = new StringBuilder();
         for (int i = 0; i < 60; i++) ok.append("문구 ").append(i).append('\n');
         List<String> list = Pick.parse(ok.toString());

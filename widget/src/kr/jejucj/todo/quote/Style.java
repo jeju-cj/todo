@@ -27,6 +27,7 @@ final class Style {
     int color = 0xFFFFFFFF;
     int back = 0;
     int font = 0;
+    int scale = 100; // 글자 크기: 꽉 차는 크기의 %
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widget", Context.MODE_PRIVATE); }
 
@@ -36,10 +37,11 @@ final class Style {
         s.color = p.getInt("color", s.color);
         s.back = p.getInt("back", s.back);
         s.font = Math.max(0, Math.min(FONT_FILES.length - 1, p.getInt("font", s.font)));
+        s.scale = p.getInt("scale", s.scale);
         return s;
     }
 
-    void save(Context c) { prefs(c).edit().putInt("color", color).putInt("back", back).putInt("font", font).apply(); }
+    void save(Context c) { prefs(c).edit().putInt("color", color).putInt("back", back).putInt("font", font).putInt("scale", scale).apply(); }
 
     private static final Typeface[] LOADED = new Typeface[13];
 
@@ -79,6 +81,7 @@ final class Style {
                 return paint.measureText(s);
             }
         });
+        px = Pick.scale(px, scale, (int) (9 * density));
         paint.setTextSize(px);
         String wrapped = Pick.wrap(text, room, new Pick.Measure() {
             public float width(String s) { return paint.measureText(s); }
