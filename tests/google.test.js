@@ -97,3 +97,100 @@ test('드라이브 오류: 종류별 문구, 토큰은 담지 않고, 못 읽는
     await assert.rejects(get(g), /덮어쓰지 않았습니다/);
   }
 });
+
+const { createStore } = await import('../src/storage/store.js');
+const { createSync } = await import('../src/sync/engine.js');
+const { createExtras } = await import('../src/sync/extras.js');
+const { remoteFor } = await import('../src/sync/remote.js');
+const github = await import('../src/sync/github.js');
+const drive = await import('../src/sync/drive.js');
+const { createItem } = await import('../src/core/items.js');
+
+export function device(g, { google = true, token = '' } = {}) {
+  const map = new Map();
+  const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) };
+  const store = createStore(storage);
+  if (google) store.setGoogle({ token: T, expiresAt: NOW + 3600000, email: 'user@example.com' });
+  if (token) store.setSetting('token', token);
+  const files = new Map();
+  const blobs = { get: async (id) => files.get(id), put: async (id, v) => files.set(id, v), delete: async (id) => files.delete(id) };
+  const extras = createExtras({ store, blobs, fetchFn: g.fetch });
+  const sync = createSync({ store, fetchFn: g.fetch, extras, delay: 5 });
+  return {
+    store, blobs, files, sync,
+    add: (title) => store.put(createItem({ area: 'work', title, client: '거래처 A' })),
+    memo: (id, title, updatedAt = NOW, extra = {}) => store.putMemo({ id, title, body: '본문', client: '거래처 A', date: '2026-12-23', attachments: [], createdAt: NOW, updatedAt, deleted: false, ...extra }),
+    titles: () => store.items().map((t) => t.title).sort(),
+    memoTitles: () => store.memos().map((m) => m.title).sort(),
+  };
+}
+const synced = async (d) => { await d.sync.sync(); assert.equal(d.sync.status().kind, 'ok', d.sync.status().message); };
+
+test('연결 종류: GitHub 토큰이 있으면 GitHub, 아니면 구글', () => {
+  const g = fakeDrive();
+  assert.equal(device(g).store.config().provider, 'google');
+  assert.equal(remoteFor(device(g).store.config()).push, drive.push);
+  const both = device(g, { token: 'fake_token_for_tests' }).store.config();
+  assert.deepEqual([both.provider, both.token], ['github', 'fake_token_for_tests']);
+  assert.equal(remoteFor(both).push, github.push);
+  assert.equal(device(g, { google: false }).store.config().provider, '');
+});
+
+test('두 기기가 드라이브로 할 일·메모·설정·첨부를 주고받는다', async () => {
+  const g = fakeDrive();
+  const phone = device(g);
+  const pc = device(g);
+  phone.add('폰에서');
+  const att = { id: 'att1', name: 'a.png', path: 'files/m1/att1.png', size: 3, at: NOW };
+  phone.memo('m1', '상담', NOW, { attachments: [att] });
+  phone.files.set('att1', new Blob(['abc']));
+  phone.store.setFileState('att1', 'wait');
+  phone.store.setShared({ quote: false }, NOW);
+  await synced(phone);
+  await synced(pc);
+  assert.deepEqual(pc.titles(), ['폰에서']);
+  assert.deepEqual(pc.memoTitles(), ['상담']);
+  assert.equal(pc.store.quoteOn(), false);
+  assert.equal(g.named('files/m1/att1.png').length, 1);
+  assert.equal(g.named('gcal.json').length + g.calls.filter((c) => c.url.includes('gcal')).length, 0, '구글 일정 파일은 찾지 않는다');
+});
+
+test('거의 동시에 저장해 덮여도 다음 동기화에서 되살아난다', async () => {
+  const g = fakeDrive();
+  const phone = device(g);
+  const pc = device(g);
+  phone.add('처음');
+  phone.memo('m1', '첫 메모');
+  await synced(phone);
+  await synced(pc);
+  const before = ['todos.json', 'memos.json'].map((n) => [g.named(n)[0], g.named(n)[0].content]);
+  pc.add('PC에서');
+  pc.memo('m2', 'PC 메모');
+  await synced(pc);
+  for (const [file, content] of before) Object.assign(file, { content, rev: (g.n += 1) }); // 덮임
+  await synced(pc);
+  await synced(phone);
+  assert.deepEqual(phone.titles(), ['PC에서', '처음']);
+  assert.deepEqual(phone.memoTitles(), ['PC 메모', '첫 메모']);
+});
+
+test('같은 이름의 파일이 둘 생겨도 양쪽 내용이 남는다', async () => {
+  const g = fakeDrive();
+  const phone = device(g);
+  const pc = device(g);
+  phone.add('폰에서');
+  await synced(phone);
+  g.add('todos.json', JSON.stringify(doc([])));
+  pc.add('PC에서');
+  await synced(pc);
+  await synced(phone);
+  assert.deepEqual(phone.titles(), ['PC에서', '폰에서']);
+});
+
+test('GitHub 토큰 기기는 구글에 요청하지 않는다', async () => {
+  const g = fakeDrive();
+  const d = device(g, { token: 'fake_token_for_tests' });
+  d.add('하나');
+  await d.sync.sync();
+  assert.ok(g.calls.every((c) => c.url.startsWith('https://api.github.com/')));
+});

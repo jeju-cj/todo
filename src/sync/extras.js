@@ -2,7 +2,8 @@
 import { isFilePath, liveAttachments } from '../core/attach.js';
 import { companion } from '../core/companion.js';
 import { expiredTrash, keptPhotoIds, mergeMemos, purgeMemos, wipeMemo } from '../core/memos.js';
-import { pull, push, removeFile, SyncError, upload } from './github.js';
+import { SyncError } from './github.js';
+import { remoteFor } from './remote.js';
 
 const RETRIES = 3;
 const UNDO_MS = 10000; // 되돌리기(5초)가 끝난 뒤에 저장소 파일을 지운다
@@ -41,7 +42,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
         uploading.add(att.id);
         onChange();
         try {
-          await upload(fetchFn, { ...cfg, path: att.path, base64: await toBase64(blob), message: 'todo: 첨부 추가' });
+          await remoteFor(cfg).upload(fetchFn, { ...cfg, path: att.path, base64: await toBase64(blob), message: 'todo: 첨부 추가' });
           setState(cfg, att.id, null);
           errors.delete(att.id);
         } catch (error) {
@@ -61,7 +62,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
     const stamps = (list) => Object.fromEntries(list.map((m) => [m.id, Number(m.updatedAt) || 0]));
     const pullMerge = async (useEtag) => {
       const etag = useEtag ? store.box('memos', cfg.path).etag : null;
-      const res = await pull(fetchFn, { ...cfg, path, etag, list: 'memos' });
+      const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, path, etag, list: 'memos' });
       if (res.type === 'unchanged') return;
       const b = store.box('memos', cfg.path); // 요청 중에 생긴 수정을 놓치지 않도록 응답 뒤에 읽는다
       let ahead;
@@ -91,7 +92,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       const count = Object.keys(b.pending).length;
       if (!count) break;
       const doc = { ...b.doc, updatedAt: now(), memos: purgeMemos(b.doc.memos, now()) };
-      const res = await push(fetchFn, { ...cfg, path, sha: b.sha, doc, message: `todo: 메모 ${count}건 수정${cfg.device ? ` (${cfg.device})` : ''}` });
+      const res = await remoteFor(cfg).push(fetchFn, { ...cfg, path, sha: b.sha, doc, message: `todo: 메모 ${count}건 수정${cfg.device ? ` (${cfg.device})` : ''}` });
       if (res.type === 'ok') {
         const latest = store.box('memos', cfg.path);
         for (const [id, rev] of Object.entries(latest.pending)) if (rev <= b.rev) delete latest.pending[id];
@@ -108,7 +109,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
     const path = companion(cfg.path, 'settings');
     for (let attempt = 0; ; attempt++) {
       const cached = store.box('settings', cfg.path);
-      const res = await pull(fetchFn, { ...cfg, path, etag: attempt ? null : cached.etag, list: null });
+      const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, path, etag: attempt ? null : cached.etag, list: null });
       const b = store.box('settings', cfg.path);
       if (res.type === 'ok') {
         const mineWins = b.pending && (b.doc.updatedAt || 0) > (res.doc.updatedAt || 0);
@@ -119,7 +120,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       }
       store.saveBox('settings', b, cfg.path);
       if (!b.pending) return;
-      const pushed = await push(fetchFn, { ...cfg, path, sha: b.sha, doc: b.doc, message: 'todo: 설정 수정' });
+      const pushed = await remoteFor(cfg).push(fetchFn, { ...cfg, path, sha: b.sha, doc: b.doc, message: 'todo: 설정 수정' });
       if (pushed.type === 'ok') {
         const latest = store.box('settings', cfg.path);
         store.saveBox('settings', { ...latest, pending: latest.doc.updatedAt !== b.doc.updatedAt, sha: pushed.sha, etag: null }, cfg.path);
@@ -133,7 +134,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
   async function gcal(cfg) {
     try {
       const b = store.box('gcal', cfg.path);
-      const res = await pull(fetchFn, { ...cfg, path: companion(cfg.path, 'gcal'), etag: b.doc ? b.etag : null, list: 'events' });
+      const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, path: companion(cfg.path, 'gcal'), etag: b.doc ? b.etag : null, list: 'events' });
       if (res.type === 'ok') store.saveBox('gcal', { doc: res.doc, etag: res.etag, state: 'ok' }, cfg.path);
       else if (res.type === 'missing') store.saveBox('gcal', { doc: null, etag: null, state: 'none' }, cfg.path);
       else store.saveBox('gcal', { ...b, state: 'ok' }, cfg.path);
@@ -154,7 +155,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
         const since = att.deleted ? att.at : record.updatedAt;
         const b = store.box('files', cfg.path);
         if (b.removed[att.path] || !isFilePath(att.path, cfg.path) || now() - (since || 0) < UNDO_MS) continue;
-        if (!b.state[att.id]) await removeFile(fetchFn, { ...cfg, path: att.path, message: 'todo: 첨부 삭제' }); // 대기 중이면 올린 적이 없다
+        if (!b.state[att.id]) await remoteFor(cfg).removeFile(fetchFn, { ...cfg, path: att.path, message: 'todo: 첨부 삭제' }); // 대기 중이면 올린 적이 없다
         const latest = store.box('files', cfg.path);
         delete latest.state[att.id];
         latest.removed[att.path] = true;
@@ -169,7 +170,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
     async after(cfg) {
       await memos(cfg);
       await settings(cfg);
-      await gcal(cfg);
+      if (cfg.provider !== 'google') await gcal(cfg); // 구글 일정 파일은 GitHub 저장소에만 있다
       await removals(cfg);
     },
     isUploading: (id) => uploading.has(id),

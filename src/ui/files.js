@@ -1,6 +1,6 @@
 // 첨부 파일 다루기: 고른 파일 줄이기, 받아 두기, 열기·공유·내려받기.
 import { extOf, isPhoto, mimeOf, PHOTO_SIDE, selectFiles, tooBig } from '../core/attach.js';
-import { download } from '../sync/github.js';
+import { remoteFor } from '../sync/remote.js';
 import { toBase64 } from '../sync/extras.js';
 
 const inApp = () => /TodoApp\//.test(navigator.userAgent); // 안드로이드 앱 화면
@@ -63,7 +63,8 @@ export function createFiles({ store, blobs }) {
     const local = await blobs.get(att.id);
     if (local) return local;
     if (!canFetch()) return null;
-    const res = await download((...a) => fetch(...a), { token: store.config().token, path: att.path });
+    const cfg = store.config();
+    const res = await remoteFor(cfg).download((...a) => fetch(...a), { token: cfg.token, path: att.path });
     const blob = typed(await res.blob(), att.name);
     await blobs.put(att.id, blob);
     return blob;

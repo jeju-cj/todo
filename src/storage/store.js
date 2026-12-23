@@ -3,6 +3,7 @@
 export const KEYS = {
   data: (path) => `jejucj.todo.data:${path}`,
   token: 'jejucj.todo.token',
+  google: 'jejucj.todo.google',
   path: 'jejucj.todo.path',
   device: 'jejucj.todo.device',
   backupAt: 'jejucj.todo.backup',
@@ -21,11 +22,22 @@ export const isValidToken = (t) => /^[A-Za-z0-9_]{10,255}$/.test(t);
 
 export function createStore(storage) {
   const empty = () => ({ doc: { schema: 1, updatedAt: 0, items: [] }, pending: {}, rev: 0, sha: null, etag: null, lastSync: 0 });
-  const config = () => ({
-    token: storage.getItem(KEYS.token) || '',
-    path: storage.getItem(KEYS.path) || DEFAULT_PATH,
-    device: storage.getItem(KEYS.device) || '',
-  });
+  // 구글 로그인 값 { token, expiresAt, email }. 만료돼도 지우지 않아 '다시 연결'을 알린다.
+  const google = () => {
+    try { return JSON.parse(storage.getItem(KEYS.google)) || null; } catch { return null; }
+  };
+  const setGoogle = (value) => (value ? storage.setItem(KEYS.google, JSON.stringify(value)) : storage.removeItem(KEYS.google));
+  // 한 기기는 연결 하나. GitHub 토큰이 있으면 그것을 쓴다.
+  const config = () => {
+    const own = storage.getItem(KEYS.token) || '';
+    const linked = own ? null : google();
+    return {
+      provider: own ? 'github' : linked ? 'google' : '',
+      token: own || linked?.token || '',
+      path: storage.getItem(KEYS.path) || DEFAULT_PATH,
+      device: storage.getItem(KEYS.device) || '',
+    };
+  };
   // 읽을 수 없는 데이터는 덮어쓰지 않고 오류를 낸다.
   function load(path = config().path) {
     const raw = storage.getItem(KEYS.data(path));
@@ -46,7 +58,7 @@ export function createStore(storage) {
     try { return box('settings').doc; } catch { return {}; }
   };
   return {
-    config, load, save, box, saveBox, shared,
+    config, load, save, box, saveBox, shared, google, setGoogle,
     backupAt: () => Number(storage.getItem(KEYS.backupAt)) || 0,
     memos: () => box('memos').doc.memos,
     getMemo: (id) => box('memos').doc.memos.find((m) => m.id === id),

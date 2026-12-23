@@ -1,6 +1,7 @@
 // pull → merge → (올릴 것이 있으면) push. 한 번에 하나만 실행한다.
 import { mergeDocs, purge } from '../core/merge.js';
-import { pull, push, SyncError } from './github.js';
+import { SyncError } from './github.js';
+import { remoteFor } from './remote.js';
 
 const RETRIES = 3;
 
@@ -13,7 +14,7 @@ export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () =>
   const set = (kind, message = '') => { status = { kind, message }; onChange(); };
 
   async function pullMerge(cfg, useEtag) {
-    const res = await pull(fetchFn, { ...cfg, etag: useEtag ? store.load(cfg.path).etag : null });
+    const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, etag: useEtag ? store.load(cfg.path).etag : null });
     if (res.type === 'unchanged') return;
     const state = store.load(cfg.path); // 요청 중에 생긴 수정을 놓치지 않도록 응답 뒤에 읽는다
     let ahead;
@@ -41,7 +42,7 @@ export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () =>
       const state = store.load(cfg.path);
       const count = Object.keys(state.pending).length;
       if (!count) break;
-      const res = await push(fetchFn, {
+      const res = await remoteFor(cfg).push(fetchFn, {
         ...cfg,
         sha: state.sha,
         doc: { ...state.doc, updatedAt: now(), items: purge(state.doc.items, now()) },
