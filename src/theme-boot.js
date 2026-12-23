@@ -2,7 +2,7 @@
 // 색 값은 styles.css의 [data-theme]·[data-dark]에만 둔다.
 (() => {
   const KEY = 'jejucj.todo.theme';
-  const THEMES = [['base', '기본'], ['forest', '숲'], ['sea', '바다'], ['paper', '종이'], ['plum', '자두']];
+  const THEMES = [['base', '기본'], ['forest', '숲'], ['sea', '바다'], ['paper', '종이'], ['plum', '자두'], ['gyul', '귤']];
   const MODES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']];
   const system = matchMedia('(prefers-color-scheme: dark)');
   const pick = (list, key) => (list.some(([k]) => k === key) ? key : list[0][0]);
