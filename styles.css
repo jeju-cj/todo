@@ -577,13 +577,14 @@ textarea.in.tall{height:160px}
 .m-tabs .on{color:var(--ink);font-weight:700}
 
 /* 시작 화면: 오늘의 한마디 */
-#splash{position:fixed;inset:0;z-index:20;width:100%;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:40px 32px;transform:none;transition:opacity .2s}
+#splash{position:fixed;inset:0;z-index:20;width:100%;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:40px 32px;transform:none;transition:opacity 1s ease-in-out}
 #splash:active,#splash.out:active{opacity:1}
 #splash.out,#splash.out:active{opacity:0}
 #splash:focus-visible{outline:0}
-#splash>span{display:block;max-width:580px}
+#splash>span{display:block;max-width:580px;animation:splash-in .7s ease-out both}
+@keyframes splash-in{from{opacity:0}}
 #splash b{display:block;font-size:28px;line-height:1.55;letter-spacing:-.5px;text-wrap:balance}
 #splash i{display:block;font-style:normal}
 #splash small{display:block;text-align:right;font-size:15px;color:var(--ink2);margin-top:16px}
 @media print{#themer,#splash{display:none!important}}
-@media (prefers-reduced-motion:reduce){#splash,.tp-sw i{transition:none}}
+@media (prefers-reduced-motion:reduce){.tp-sw i{transition:none}}
