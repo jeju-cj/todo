@@ -1,0 +1,30 @@
+import kr.jejucj.todo.quote.Pick;
+import java.util.List;
+
+// 실행: widget/test.sh  (앱의 quoteFor와 같은 문구인지, 줄바꿈이 낱말을 안 쪼개는지)
+public class PickTest {
+    static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
+
+    public static void main(String[] args) {
+        // args: "년 월 일 앱이고른순번" 여러 개, 첫 값은 문구 수
+        int size = Integer.parseInt(args[0]);
+        for (int i = 1; i < args.length; i++) {
+            String[] p = args[i].split(",");
+            long day = Pick.day(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+            check(Pick.index(day, 0, size) == Integer.parseInt(p[3]), "날짜 " + args[i]);
+        }
+        check(Pick.index(5, 1, 10) == (5 * 37 + 1) % 10, "누르면 다음 문구");
+
+        Pick.Measure chars = new Pick.Measure() { public float width(String s) { return s.length(); } };
+        check(Pick.wrap("천천히 가도 괜찮아. 멈추지만 않으면.", 12, chars).equals("천천히 가도 괜찮아.\n멈추지만 않으면."), "낱말 단위");
+        check(Pick.wrap("가나다라마바사", 3, chars).equals("가나다\n라마바\n사"), "긴 낱말은 잘라서");
+
+        StringBuilder ok = new StringBuilder();
+        for (int i = 0; i < 60; i++) ok.append("문구 ").append(i).append('\n');
+        List<String> list = Pick.parse(ok.toString());
+        check(list != null && list.size() == 60, "목록 읽기");
+        check(Pick.parse("<!DOCTYPE html>\n<p>오류</p>") == null, "엉뚱한 응답은 버림");
+        check(Pick.parse("") == null, "빈 응답은 버림");
+        System.out.println("PickTest OK " + (args.length - 1) + " dates");
+    }
+}

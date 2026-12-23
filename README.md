@@ -13,6 +13,11 @@
 `todo.apk`는 앱 주소를 브라우저 맞춤 탭으로 여는 작은 앱이다(소스 `apk/`, `apk/build.sh`).
 서명 키는 저장소에 두지 않는다.
 
+## 한마디 위젯
+
+`widget/`는 문구만 보여 주는 안드로이드 위젯 앱이다. 문구를 고치면 `node widget/make-quotes.js`로
+`quotes.txt`를 다시 만든다(위젯이 하루 한 번 받는다). 빌드 `widget/build.sh`, 시험 `widget/test.sh`.
+
 ## 실행
 이 폴더(`app`)에서:
 
