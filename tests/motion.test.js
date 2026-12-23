@@ -74,7 +74,7 @@ test('끌어 닫기: 거리·속도 기준, 입력한 것이 있으면 저항', 
 
 test('서비스워커 버전 v9, 움직임 줄임 설정', () => {
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-  assert.match(read('sw.js'), /todo-shell-v27/);
+  assert.match(read('sw.js'), /todo-shell-v28/);
   assert.match(read('styles.css'), /prefers-reduced-motion:reduce\)\{\s*button,\.fab/);
   assert.match(read('src/ui/motion.js'), /prefers-reduced-motion: reduce/);
 });
