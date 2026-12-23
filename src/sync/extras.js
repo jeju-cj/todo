@@ -1,7 +1,7 @@
 // todos.json 밖의 것: memos.json, settings.json, gcal.json(읽기만), 첨부 파일.
 import { isFilePath, liveAttachments } from '../core/attach.js';
 import { companion } from '../core/companion.js';
-import { mergeMemos, photoIds, purgeMemos } from '../core/memos.js';
+import { expiredTrash, keptPhotoIds, mergeMemos, purgeMemos, wipeMemo } from '../core/memos.js';
 import { pull, push, removeFile, SyncError, upload } from './github.js';
 
 const RETRIES = 3;
@@ -33,7 +33,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
 
   async function uploads(cfg) {
     for (const record of records(cfg)) {
-      if (record.deleted) continue;
+      if (record.deleted && !record.trashedAt) continue; // 휴지통 것은 되살릴 수 있게 올린다
       for (const att of liveAttachments(record)) {
         if (!store.box('files', cfg.path).state[att.id] || !isFilePath(att.path, cfg.path)) continue;
         const blob = await blobs.get(att.id);
@@ -78,6 +78,14 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       store.saveBox('memos', b, cfg.path);
     };
     await pullMerge(true);
+    // 30일 지난 휴지통은 원격을 받은 뒤에 완전 삭제한다(다른 기기의 복구를 덮지 않게).
+    const old = store.box('memos', cfg.path);
+    const expired = new Map(expiredTrash(old.doc.memos, now()).map((m) => [m.id, wipeMemo(m, { now: now() })]));
+    if (expired.size) {
+      old.doc.memos = old.doc.memos.map((m) => expired.get(m.id) ?? m);
+      for (const id of expired.keys()) old.pending[id] = ++old.rev;
+      store.saveBox('memos', old, cfg.path);
+    }
     for (let attempt = 0; ; attempt++) {
       const b = store.box('memos', cfg.path);
       const count = Object.keys(b.pending).length;
@@ -137,11 +145,12 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
 
   // 지운 첨부와 지운 항목의 첨부 파일을 저장소에서도 지운다.
   async function removals(cfg) {
-    // 충돌 사본처럼 다른 메모의 본문이 아직 보여 주는 사진은 지우지 않는다.
-    const shown = new Set(store.box('memos', cfg.path).doc.memos.filter((m) => !m.deleted).flatMap(photoIds));
+    // 충돌 사본·휴지통처럼 다른 메모의 본문이 아직 가리키는 사진은 지우지 않는다.
+    const shown = keptPhotoIds(store.box('memos', cfg.path).doc.memos);
     for (const record of records(cfg)) {
       for (const att of Array.isArray(record.attachments) ? record.attachments : []) {
-        if ((!att.deleted && !record.deleted) || shown.has(att.id)) continue;
+        // 휴지통에 있는 동안(deleted + trashedAt)은 첨부를 남긴다.
+        if ((!att.deleted && (!record.deleted || record.trashedAt)) || shown.has(att.id)) continue;
         const since = att.deleted ? att.at : record.updatedAt;
         const b = store.box('files', cfg.path);
         if (b.removed[att.path] || !isFilePath(att.path, cfg.path) || now() - (since || 0) < UNDO_MS) continue;

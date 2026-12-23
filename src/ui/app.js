@@ -6,7 +6,8 @@ import { alive, clientNames, dueBuckets, dueOf, groupByClient, isLate, onDay, op
 import { calendarsOf, eventRange, eventsOn, eventTime, eventTitle, isShown, shownEvents, STALE_MS } from '../core/gcal.js';
 import { holidayName, holidayShort } from '../core/holidays.js';
 import { clientCounts, completeItem, createItem, editItem, newId, removeItem, renameClient, reopenItem, stampAfter } from '../core/items.js';
-import { aliveMemos, createMemo, isEmptyMemo, memosOn, titleOf } from '../core/memos.js';
+import { BACKUP_MAX, backupName, makeBackup, planImport, readBackup } from '../core/backup.js';
+import { aliveMemos, createMemo, expiredTrash, isEmptyMemo, memosOn, titleOf, wipeMemo } from '../core/memos.js';
 import { quoteFor } from '../core/quotes.js';
 import { shouldReopen } from '../core/reopen.js';
 import { isRepeating, weekdayList } from '../core/recurrence.js';
@@ -38,7 +39,7 @@ export function startApp({ store, sync, blobs, extras }) {
   const ui = {
     view: store.startView(), day: today, client: null, filter: null, seg: '거래처별',
     selected: null, showDone: {}, sheet: null, settings: null, toast: null, moreEvents: false,
-    query: null, memoClient: null, memoSort: '최신순', detailMessages: [], rename: null,
+    query: null, memoClient: null, memoKind: null, trash: false, memoSort: '최신순', detailMessages: [], rename: null,
   };
   let composing = false;
   let waiting = false;
@@ -193,6 +194,7 @@ export function startApp({ store, sync, blobs, extras }) {
   function go(view, client = null, animated = false) {
     const moved = view !== ui.view || client !== ui.client;
     memo.close(false);
+    ui.trash = false;
     Object.assign(ui, { view, client, selected: null, day: today, query: null, moreEvents: false });
     render();
     $('main').scrollTop = 0;
@@ -216,9 +218,10 @@ export function startApp({ store, sync, blobs, extras }) {
     ui.sheet = newForm(preset);
     renderLayer();
   }
-  function openTaskFromMemo(source, title, onSaved) {
+  // preset: 다음 연락일처럼 마감·거래처를 정해서 열 때
+  function openTaskFromMemo(source, title, onSaved, preset = {}) {
     const client = source.client || [...alive(store.items())].reverse().find((t) => t.client)?.client || '';
-    openAdd({ title, area: 'work', client, due: source.date && source.date >= today ? source.date : today, memoId: source.id, onSaved });
+    openAdd({ title, area: 'work', client, due: source.date && source.date >= today ? source.date : today, memoId: source.id, onSaved, ...preset });
   }
   function openEdit(id) {
     const item = store.get(id);
@@ -416,6 +419,7 @@ export function startApp({ store, sync, blobs, extras }) {
       h('b', {}, titleOf(m)), h('span.mt', {}, [label, m.client].filter(Boolean).join(', '))),
     h('span.memo-ic', { 'aria-hidden': 'true' }, icon('note')));
   function openMemo(id) {
+    ui.trash = false;
     ui.sheet = null;
     attach.close();
     if (ui.view !== '메모') Object.assign(ui, { view: '메모', client: null, selected: null, query: null });
@@ -695,11 +699,13 @@ export function startApp({ store, sync, blobs, extras }) {
       type: 'button', 'data-k': `n-${label}`, 'aria-current': ui.view === label ? 'page' : undefined, onclick: () => go(label, null, true),
     }, icon(name), h('span', {}, label))));
     // + 버튼은 한 번만 만든다(스크롤 중 숨긴 상태를 유지).
+    $('fab').hidden = ui.view === '메모' && ui.trash;
     if (!$('fab').firstElementChild) $('fab').append(h('button.fab', { type: 'button', 'data-k': 'plus', onclick: plus }, icon('plus')));
     $('fab').firstElementChild.setAttribute('aria-label', ui.view === '메모' ? '새 메모' : '할 일 추가');
     back.sync();
   }
   function plus() {
+    ui.trash = false;
     if (ui.view !== '메모') return openAdd();
     memo.create({ client: ui.memoClient && ui.memoClient !== NO_CLIENT ? ui.memoClient : '' });
   }
@@ -944,6 +950,55 @@ export function startApp({ store, sync, blobs, extras }) {
       calendars.length > 0 && !calendars.some((c) => isShown(c, choices)) && h('div.cap', {}, '보여 줄 달력을 켜 주세요'));
   }
 
+  /* ---------- 메모 백업 ---------- */
+  const backupNote = (text, bad = false) => { if (ui.settings) { ui.settings.backup = { text, bad }; renderLayer(); } };
+  const exportBackup = guard(async () => {
+    const data = makeBackup(store.memos());
+    await files.saveFile(backupName(localDate()), new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    store.setSetting('backupAt', String(data.exportedAt));
+    backupNote(`메모 ${data.memos.length}건으로 백업 파일을 만들었어요`);
+  });
+  const importBackup = guard(async (file) => {
+    if (file.size > BACKUP_MAX) return backupNote('백업 파일이 너무 커요', true);
+    let backup;
+    try { backup = readBackup(await file.text()); } catch (error) { return backupNote(error.message, true); }
+    if (store.config().token && navigator.onLine) await sync.sync(); // 다른 기기의 메모·휴지통을 먼저 받는다
+    const plan = () => planImport(store.memos(), backup, { dataPath: store.config().path, removed: store.box('files').removed });
+    const { add, trashed, kept } = plan();
+    if (!add.length) return backupNote(`더할 메모가 없습니다 (이미 있음 ${kept}건, 휴지통 ${trashed}건)`);
+    const when = backup.exportedAt ? `${localDate(new Date(backup.exportedAt))} 백업, ` : '';
+    attach.confirm('백업을 가져올까요?', [`${when}메모 ${backup.memos.length}건`, `없는 메모 ${add.length}건을 더합니다.`,
+      `휴지통에 있는 ${trashed}건과 이미 있는 ${kept}건은 그대로 둡니다.`], `${add.length}건 가져오기`, guard(() => {
+      const list = plan().add;
+      store.putMemos(list);
+      sync.schedule();
+      render();
+      backupNote(`메모 ${list.length}건을 가져왔어요`);
+    }));
+  });
+  const backupInput = h('input', {
+    type: 'file', accept: '.json,application/json', hidden: true, 'data-k': 'backup-input',
+    onchange: (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) importBackup(file); },
+  });
+  document.body.append(backupInput);
+  function backupField() {
+    const last = store.backupAt();
+    const note = ui.settings.backup;
+    return field('메모 백업',
+      h('div.cap', {}, `메모 ${aliveMemos(store.memos()).length}건의 글을 파일 하나로 저장합니다. 사진·파일 원본과 휴지통은 빠집니다.`),
+      h('div.two', {},
+        h('button.btn.fill', { type: 'button', 'data-k': 'b-save', onclick: exportBackup }, '백업 파일 저장'),
+        h('button.btn', { type: 'button', 'data-k': 'b-load', onclick: () => backupInput.click() }, '백업 가져오기')),
+      note && h(`div.mt.res${note.bad ? '.bad' : ''}`, { role: 'status' }, note.text),
+      last > 0 && h('div.mt', {}, `마지막 백업: ${stampText(last, today)} (이 기기)`),
+      h('div.cap', {}, '백업 파일에는 거래처 상담 내용이 그대로 들어 있습니다. 남에게 보내지 마세요. 토큰은 들어가지 않습니다.'));
+  }
+  // 토큰이 없으면 여기서 30일 지난 휴지통을 비운다. 있으면 원격을 받은 뒤 sync/extras.js가 한다.
+  const expireLocal = guard(() => {
+    if (store.config().token) return;
+    store.putMemos(expiredTrash(store.memos(), Date.now()).map((m) => wipeMemo(m)));
+  });
+
   function settings() {
     const s = ui.settings;
     const saved = !!store.config().token;
@@ -975,6 +1030,7 @@ export function startApp({ store, sync, blobs, extras }) {
           field('파일 경로', input('path', { type: 'text', label: '파일 경로' }), h('div.mt', {}, `시험할 때는 todos-test.json (메모는 ${companion('todos-test.json', 'memos')})`)),
           field('기기 이름', input('device', { type: 'text', label: '기기 이름', placeholder: '폰, PC' })),
           h('div.pad', {}, h('button.btn.fill.wide', { type: 'button', 'data-k': 's-apply', onclick: saveSettings }, '설정 저장')),
+          backupField(),
           h('div.help', {}, h('b', {}, '토큰 발급 방법'),
             h('ol', {}, ['GitHub → Settings → Developer settings', 'Fine-grained tokens → Generate', 'Resource owner: jeju-cj',
               'Only select repositories: todo-data', 'Contents: Read and write'].map((x) => h('li', {}, x))),
@@ -1021,6 +1077,7 @@ export function startApp({ store, sync, blobs, extras }) {
   // 위에 뜬 화면, 아래 것부터
   const layers = () => [
     ui.view === '메모' && ui.query !== null && 'search',
+    ui.view === '메모' && ui.trash && 'trash',
     desktop.matches && !wide.matches && ui.view !== '메모' && alive(store.items()).some((t) => t.id === ui.selected) && 'detail',
     !wide.matches && memo.isOpen() && 'editor',
     ui.settings && 'settings',
@@ -1039,6 +1096,7 @@ export function startApp({ store, sync, blobs, extras }) {
     else if (top === 'settings') ui.settings = null;
     else if (top === 'detail') ui.selected = null;
     else if (top === 'search') ui.query = null;
+    else if (top === 'trash') ui.trash = false;
     else return;
     render();
   }
@@ -1105,7 +1163,7 @@ export function startApp({ store, sync, blobs, extras }) {
     if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
     const top = layers().at(-1);
     // PC 넓은 화면의 메모 편집은 겹친 화면이 아니지만 Escape로 닫는다.
-    if (memo.isOpen() && (!top || top === 'search')) return memo.close();
+    if (memo.isOpen() && (!top || top === 'search' || top === 'trash')) return memo.close();
     if (top) return closeTop();
     ui.selected = null;
     render();
@@ -1147,6 +1205,7 @@ export function startApp({ store, sync, blobs, extras }) {
 
   function tick() {
     const now = localDate();
+    expireLocal();
     if (now === today) return;
     if (ui.day === today) ui.day = now;
     today = now;
@@ -1180,6 +1239,7 @@ export function startApp({ store, sync, blobs, extras }) {
   desktop.addEventListener('change', render);
   setInterval(() => { tick(); if (document.visibilityState === 'visible') sync.poll(); }, 30000);
 
+  expireLocal();
   render();
   sync.sync();
   return { refresh, notify: toast, busy: () => !!(ui.sheet || ui.settings || ui.rename || memo.isOpen()) };

@@ -5,6 +5,7 @@ export const KEYS = {
   token: 'jejucj.todo.token',
   path: 'jejucj.todo.path',
   device: 'jejucj.todo.device',
+  backupAt: 'jejucj.todo.backup',
 };
 export const DEFAULT_PATH = 'todos.json';
 export const START_VIEWS = ['오늘', '업무', '생활', '메모'];
@@ -46,6 +47,7 @@ export function createStore(storage) {
   };
   return {
     config, load, save, box, saveBox, shared,
+    backupAt: () => Number(storage.getItem(KEYS.backupAt)) || 0,
     memos: () => box('memos').doc.memos,
     getMemo: (id) => box('memos').doc.memos.find((m) => m.id === id),
     putMemo(memo, now = Date.now()) {

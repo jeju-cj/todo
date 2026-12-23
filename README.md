@@ -46,11 +46,11 @@
 `memos-test.json`, `settings-test.json`, `gcal-test.json`, `files-test/`를 쓴다.
 
 - `todos.json` 항목에 늘어난 선택 필드: `attachments`(아래), `memoId`(원래 메모). 기존 필드는 그대로.
-- `memos.json`: `{schema, updatedAt, memos:[{id, title, body, date, client, attachments, createdAt, updatedAt, deleted, source}]}`
+- `memos.json`: `{schema, updatedAt, memos:[{id, title, body, date, client, attachments, createdAt, updatedAt, deleted, source, trashedAt, nextContact}]}`
   - `date`는 `YYYY-MM-DD` 또는 null. `body`는 글자 그대로, 줄 앞 `## ` = 소제목, `- [ ] `·`- [x] ` = 체크.
-  - 줄 전체가 `![사진](att:<첨부id>)`이면 본문 사진, 체크 줄 끝 `[→할 일](task:<id>)`는 보낸 표시. 지우거나 바꾸지 말 것.
+  - 줄 전체가 `![사진](att:<첨부id>)`이면 본문 사진, 체크 줄 끝 `[→할 일](task:<id>)`는 보낸 표시. 지우거나 바꾸지 말 것. 줄 앞 `- ` = 글머리표.
   - 선택 필드 `kind`(`consult`·`meeting`·`idea`), `pinnedAt`(ms 또는 null).
-  - 고칠 때 `updatedAt`(ms)을 더 크게, 삭제는 `deleted: true`. 새 `id`는 겹치지 않는 문자열(영문·숫자·`-`).
+  - 고칠 때 `updatedAt`(ms)을 더 크게, 삭제(휴지통)는 `deleted: true` + `trashedAt`(ms). `trashedAt`이 있는 메모는 빼거나 첨부를 지우지 말 것. 새 `id`는 겹치지 않는 문자열(영문·숫자·`-`).
   - 앱과 채팅이 동시에 고치면 진 쪽이 제목에 `(충돌 사본)`이 붙은 새 메모로 남는다.
 - `attachments`: `[{id, name, type, size, path, addedAt, at, deleted}]`, 파일은 `files/<항목 id>/<첨부 id>.<확장자>`.
   채팅은 첨부를 만들지 않아도 된다. 배열은 그대로 보존할 것.
@@ -64,11 +64,15 @@
 
 ## 동작
 - 메모 탭: 자동 저장(1초), 거래처별, 메모에서 할 일 만들기. 규칙은 `design\MEMO2.md`.
+  - 종류 필터(상담·회의록·아이디어·종류 없음, 거래처와 함께), 글머리표(`- `), 전체 복사, 주소 아래 '열기'.
+  - '## 다음 연락일' 아래 첫 줄의 `12월 28일`·`12/28`·`2027-01-05`를 읽어 할 일을 제안한다(자동으로 만들지 않음).
+  - 휴지통 30일: 메모 목록 맨 아래. 그동안 첨부 파일을 남기고, 30일이 지나면 완전 삭제 후 파일을 지운다(`design\MEMO3.md`).
+  - 백업(설정): `memo-backup-YYYYMMDD.json`, 글만. 가져오기는 없는 것·완전히 지워진 것만 더한다. 파일은 암호화되지 않는다.
   - 본문 사진: 도구줄의 갤러리·카메라 버튼(PC는 둘 다 파일 창, 붙여넣기 가능). 메모당 20장, 첨부 5개와 따로 센다.
   - 템플릿(상담·회의록·아이디어), 고정(핀), 할 일로 보낸 줄 표시, 여러 단어 검색(모두 포함).
   - 거래처 이름 바꾸기·합치기: 메모 탭에서 거래처를 고르거나 설정의 "거래처 이름 관리".
 - 첨부: 사진·PDF·문서, 파일당 10MB, 5개. 사진은 긴 변 1600px JPEG로 줄인다. 오프라인이면 대기 후 올린다.
-  삭제를 저장하면 저장소의 파일도 지운다(저장소의 커밋 기록에는 남는다).
+  첨부 삭제를 저장하면(메모는 완전 삭제 때) 저장소의 파일도 지운다(저장소의 커밋 기록에는 남는다).
 - 출력: 오늘·날짜 화면의 프린터 버튼(PC는 Ctrl+P). A4 세로 흑백.
 - 오늘 탭: 지남·오늘·내일·이번 주. 메뉴의 오늘 숫자는 지남+오늘.
 - 위 달력의 날짜를 누르면 그날 것만 본다. 아래로 끌거나 손잡이를 누르면 한 달로 펼쳐지고, 좌우로 밀면 접힘에서는 주,

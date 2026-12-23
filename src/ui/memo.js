@@ -1,18 +1,24 @@
-// 메모 목록·검색·편집. design/MEMO.md, MEMO2.md
+// 메모 목록·검색·편집·휴지통. design/MEMO.md, MEMO2.md, MEMO3.md
 import { isPhoto, liveAttachments } from '../core/attach.js';
 import { alive, dueOf, openFirst } from '../core/filters.js';
 import {
-  aliveMemos, byPinned, conflictCopy, createMemo, editMemo, insertPhotos, isBlankBody, isEmptyMemo, markRanges, markSent,
-  newestFirst, newMemoId, parseBody, photoIds, PHOTO_MAX, pinnedFirst, pinPreview, previewOf, sameContent, searchMemos,
-  searchPreview, searchWords, serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf,
+  aliveMemos, byPinned, conflictCopy, copyText, createMemo, daysLeft, editMemo, insertPhotos, isBlankBody, isEmptyMemo,
+  isTrashed, kindOf, linksOf, markRanges, markSent, NEXT_HEAD, newestFirst, newMemoId, nextContactOf, parseBody, photoIds,
+  PHOTO_MAX, pinnedFirst, pinPreview, previewOf, restoreMemo, sameContent, searchMemos, searchPreview, searchWords,
+  serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, wipeMemo,
 } from '../core/memos.js';
+import { localDate } from '../core/dates.js';
 import { stampAfter } from '../core/items.js';
 import { h, icon, replace } from './dom.js';
-import { longDate, shortDate } from './format.js';
+import { longDate, monthDay, shortDate } from './format.js';
 import { preparePhotos } from './files.js';
 import { enterEditor, leaveEditor } from './motion.js';
 
 const NO_CLIENT = '거래처 없음';
+const KINDS = [...Object.entries(TEMPLATES).map(([kind, t]) => [kind, t.label]), ['', '종류 없음']];
+const kindLabel = (kind) => KINDS.find(([k]) => k === kind)[1];
+// 직접 고친 것만 patch에 담는 필드
+const PATCHED = ['kind', 'nextContact'];
 const SAVE_MS = 1000;
 
 export function createMemoUi(ctx) {
@@ -85,7 +91,7 @@ export function createMemoUi(ctx) {
     const el = $('editor').querySelector('.ed-status');
     if (!el || !ed) return;
     el.textContent = statusText();
-    el.classList.toggle('late', ed.failed);
+    el.classList.toggle('late', !!ed.failed); // undefined를 주면 켜고 끄기를 번갈아 한다
   }
 
   /* ---------- 열고 닫기 ---------- */
@@ -128,11 +134,12 @@ export function createMemoUi(ctx) {
     if (ed) ed.removed = true;
     ed = null;
     if (before) {
-      const after = { ...before, deleted: true, updatedAt: stampAfter(before, Date.now()) };
-      store.putMemo(after);
+      store.putMemo(trashMemo(before));
       sync.schedule();
-      toast('메모를 삭제했습니다', guard(() => {
-        store.putMemo({ ...before, updatedAt: stampAfter(store.getMemo(before.id), Date.now()) });
+      toast('휴지통으로 옮겼어요', guard(() => {
+        const current = store.getMemo(before.id);
+        if (!isTrashed(current)) return toast('이미 완전히 지워진 메모입니다');
+        store.putMemo(restoreMemo(current));
         sync.schedule();
         toast('되돌렸습니다');
         ctx.render();
@@ -178,26 +185,30 @@ export function createMemoUi(ctx) {
     return liveAttachments(memo).filter((a) => !inBody.has(a.id));
   };
 
+  const field = (k) => (k in ed.patch ? ed.patch[k] : record()?.[k]);
+
   /* ---------- 열려 있든 닫혔든 그 메모를 고친다 ---------- */
   // change(draft)는 {title, lines, date, client, kind}를 바꾼다. false면 그대로 둔다.
   function apply(id, change) {
     if (ed?.id === id) {
-      const kind = ed.patch.kind ?? record()?.kind;
-      const d = { ...ed.draft, kind };
+      const now = Object.fromEntries(PATCHED.map((k) => [k, field(k)]));
+      const d = { ...ed.draft, ...now };
       if (change(d) === false) return;
-      const { kind: next, ...draft } = d;
+      const { kind, nextContact, ...draft } = d;
       ed.draft = draft;
-      if (next !== kind) ed.patch.kind = next;
+      for (const k of PATCHED) if (d[k] !== now[k]) ed.patch[k] = d[k];
       ed.dirty = true;
       persist();
       return;
     }
     const memo = store.getMemo(id);
     if (!memo || (memo.deleted && !autoDropped.has(id))) return;
-    const d = { ...draftOf(memo), kind: memo.kind };
+    const d = { ...draftOf(memo), kind: memo.kind, nextContact: memo.nextContact };
     if (change(d) === false) return;
-    const { lines, kind, ...rest } = d;
-    store.putMemo(editMemo(memo, { ...rest, body: serializeBody(lines), ...(kind !== undefined && { kind }), deleted: false }));
+    const { lines, kind, nextContact, ...rest } = d;
+    store.putMemo(editMemo(memo, {
+      ...rest, body: serializeBody(lines), ...(kind !== undefined && { kind }), ...(nextContact !== undefined && { nextContact }), deleted: false,
+    }));
     sync.schedule();
   }
   function setGone(memoId, attId, deleted) {
@@ -367,7 +378,10 @@ export function createMemoUi(ctx) {
     const line = lines()[i];
     if (!el.value.includes('\n')) {
       // 글 줄 처음에 "- [ ] " 나 "## " 를 치면 체크·소제목이 된다.
-      const typed = line.type === 'text' && /^(- \[[ xX]?\] |## )/.test(el.value) && parseBody(el.value.replace('- [] ', '- [ ] '))[0];
+      // "- "는 글머리표, 글머리표에서 "[ ] "를 이어 치면 체크.
+      const source = line.type === 'bullet' && /^\[[ xX]?\] /.test(el.value) ? `- ${el.value}`
+        : line.type === 'text' && /^(- |## )/.test(el.value) ? el.value : null;
+      const typed = source && parseBody(source.replace('- [] ', '- [ ] '))[0];
       if (typed) {
         lines()[i] = typed;
         changed();
@@ -377,11 +391,13 @@ export function createMemoUi(ctx) {
       line.text = el.value;
       if (!el.value.trim()) delete line.task; // 내용을 다 지우면 보낸 표시도 없앤다
       fit(el);
-      return changed();
+      changed();
+      return paintUnder();
     }
     // 줄바꿈(엔터, 붙여넣기)은 줄을 나눈다.
     const [first, ...rest] = el.value.split('\n');
-    if (line.type === 'check' && !first && rest.length === 1 && !rest[0]) {
+    const inList = line.type === 'check' || line.type === 'bullet';
+    if (inList && !first && rest.length === 1 && !rest[0]) {
       Object.assign(line, { type: 'text', done: false, text: '' });
       delete line.task;
       changed();
@@ -391,7 +407,7 @@ export function createMemoUi(ctx) {
     line.text = first;
     const more = rest.map((t) => {
       const parsed = parseBody(t)[0];
-      return parsed.type === 'text' && line.type === 'check' ? { type: 'check', done: false, text: t } : parsed;
+      return parsed.type === 'text' && inList ? { type: line.type, done: false, text: t } : parsed;
     });
     // 줄 맨 앞에서 엔터를 치면 보낸 표시는 내용을 따라간다. 그 밖에는 윗줄에 남는다.
     if (line.task && !first.trim()) {
@@ -471,13 +487,23 @@ export function createMemoUi(ctx) {
       { key: 'mc-none', label: NO_CLIENT, onclick: () => set('') },
     ], input);
   }
+  function pickKind() {
+    const now = kindOf({ kind: field('kind') });
+    attach.sheetMenu('메모 종류', null, KINDS.map(([kind, label]) => ({
+      key: `mk-${kind || 'none'}`, label, sel: kind === now,
+      onclick: () => { ed.patch.kind = kind; changed(); persist(); renderEditor(); },
+    })));
+  }
   const more = () => attach.sheetMenu(titleOf(value()), null, [
-    !canTemplate() && { key: 'me-tpl', icon: 'note', label: '템플릿 넣기', submenu: true, onclick: templateMenu },
+    { key: 'me-copy', icon: 'copy', label: '전체 복사', onclick: async () => {
+      toast(await files.copy(copyText(value())) ? '메모 전체를 복사했어요' : '복사하지 못했어요');
+    } },
     { key: 'me-share', icon: 'share', label: '공유', onclick: async () => {
       const shared = await files.shareText(titleOf(value()), `${ed.draft.title ? `${ed.draft.title}\n\n` : ''}${shareBody(value().body)}`);
       if (!shared) toast('내용을 복사했습니다');
     } },
-    { key: 'me-del', icon: 'trash', label: '삭제', red: true, onclick: remove },
+    !canTemplate() && { key: 'me-tpl', icon: 'note', label: '템플릿 넣기', submenu: true, onclick: templateMenu },
+    { key: 'me-del', icon: 'trash', label: '휴지통으로', red: true, onclick: remove },
   ].filter(Boolean));
   function attachMenu() {
     const input = $('editor').querySelector.bind($('editor'));
@@ -517,6 +543,56 @@ export function createMemoUi(ctx) {
     ]);
   }
 
+  /* ---------- 줄 아래: 주소 열기, 다음 연락일 제안 ---------- */
+  function contact() {
+    const d = ed.draft;
+    const made = record()?.createdAt;
+    const found = nextContactOf(d.lines, d.date ?? (made ? localDate(new Date(made)) : ctx.today()), ctx.today());
+    if (!found) return null;
+    const answered = field('nextContact') === found.date;
+    const task = answered && ed.exists ? alive(store.items()).find((t) => t.memoId === ed.id && t.due === found.date) : null;
+    return answered && !task ? null : { ...found, task };
+  }
+  function makeContact(date) {
+    if (!persist(!ed.exists)) return;
+    const memoId = ed.id;
+    const v = value();
+    ctx.openTaskFromMemo(store.getMemo(memoId), `${v.client || titleOf(v)} 연락`,
+      guard(() => apply(memoId, (d) => { d.nextContact = date; })), { due: date, client: v.client });
+  }
+  const skipContact = (date) => {
+    ed.patch.nextContact = date;
+    changed();
+    persist();
+    paintUnder();
+  };
+  function underOf(i, next) {
+    const line = lines()[i];
+    const links = line.type === 'photo' ? [] : linksOf(line.text).map((url, k) => h('a.url', {
+      href: url.href, target: '_blank', rel: 'noopener noreferrer', 'data-k': `url-${i}-${k}`,
+    }, icon('link'), h('span', {}, h('b', {}, url.host), url.rest), h('em', {}, '열기')));
+    if (next?.line !== i) return links;
+    const day = longDate(next.date);
+    return [...links, next.task
+      ? h('div.sug.made', {}, h('span', {}, `${day} 연락 할 일 만듦`), h('button', { type: 'button', 'data-k': 'nc-open', onclick: () => ctx.openTask(next.task.id) }, '열기 ›'))
+      : h('div.sug', {}, h('span', {}, h('b', {}, `${day} 연락`), ' 할 일로 만들까요?'), h('div', {},
+        h('button', { type: 'button', 'data-k': 'nc-skip', onclick: () => skipContact(next.date) }, '괜찮아요'),
+        h('button.go', { type: 'button', 'data-k': 'nc-make', onclick: () => makeContact(next.date) }, '만들기')))];
+  }
+  // 입력하는 동안에는 줄 아래 것만 다시 그린다.
+  function paintUnder() {
+    if (!ed) return;
+    const next = contact();
+    const had = !!$('editor').querySelector('.sug');
+    $('editor').querySelectorAll('.under').forEach((el, i) => el.replaceChildren(...underOf(i, next)));
+    if (!had) $('editor').querySelector('.sug')?.scrollIntoView({ block: 'nearest' }); // 키보드·화면 아래에 가려지지 않게
+  }
+  const hint = (i) => {
+    let k = i - 1;
+    while (k >= 0 && lines()[k].type !== 'head') k--;
+    return k === i - 1 && lines()[k]?.text.trim() === NEXT_HEAD ? '예: 12/28' : '';
+  };
+
   function lineView(line, i, photos) {
     if (line.type === 'photo') {
       const found = findPhoto(line.id);
@@ -532,13 +608,14 @@ export function createMemoUi(ctx) {
     // 줄 객체로 위치를 찾는다(사진이 끼어들면 번호가 밀린다).
     const at = () => lines().indexOf(line);
     return h(`div.ln.${line.type}${line.done ? '.on' : ''}`, {},
+      line.type === 'bullet' && h('i.dot'),
       line.type === 'check' && h('button.box', {
         type: 'button', 'data-k': `cb-${i}`, 'aria-label': `${line.done ? '체크 해제' : '체크'}: ${line.text}`,
         onclick: () => { line.done = !line.done; changed(); renderEditor(); },
       }, h('i', {}, icon('check'))),
       h('textarea', {
         rows: '1', 'data-k': `ln-${i}`, 'aria-label': line.type === 'head' ? '소제목' : '내용', value: line.text,
-        placeholder: d.lines.length === 1 && line.type === 'text' ? '내용을 적으세요' : '',
+        placeholder: d.lines.length === 1 && line.type === 'text' ? '내용을 적으세요' : hint(i),
         onfocus: () => { if (ed) ed.line = at(); },
         onblur: (e) => { if (ed) ed.caret = e.target.selectionStart; },
         oninput: (e) => { if (ed && at() >= 0) onLineInput(at(), e.target); },
@@ -553,7 +630,8 @@ export function createMemoUi(ctx) {
     const atts = listed(memo, d.lines);
     const photos = d.lines.filter((l) => l.type === 'photo').map((l) => findPhoto(l.id)?.att).filter(Boolean);
     const linked = memo ? alive(store.items()).filter((t) => t.memoId === memo.id) : [];
-    const pinned = !!('pinnedAt' in ed.patch ? ed.patch.pinnedAt : memo?.pinnedAt);
+    const pinned = !!field('pinnedAt');
+    const next = contact();
     const tool = (key, name, label, onclick, text) => h(`button${key === 'mt-make' ? '.make' : ''}`,
       { type: 'button', 'data-k': key, 'aria-label': label, onpointerdown: (e) => e.preventDefault(), onclick }, name && icon(name), text);
     const short = (text) => h('span.lb', {}, text);
@@ -577,10 +655,11 @@ export function createMemoUi(ctx) {
         }),
         h('div.meta', {},
           h('button', { type: 'button', 'data-k': 'm-date', onclick: pickDate }, icon('cal'), d.date ? longDate(d.date) : '날짜 없음'),
-          h('button', { type: 'button', 'data-k': 'm-client', onclick: pickClient }, icon('work'), d.client || '거래처 없음')),
+          h('button', { type: 'button', 'data-k': 'm-client', onclick: pickClient }, icon('work'), d.client || '거래처 없음'),
+          h('button', { type: 'button', 'data-k': 'm-kind', onclick: pickKind }, icon('note'), kindLabel(kindOf({ kind: field('kind') })))),
         h('div.tpl', { hidden: !canTemplate() }, h('span', {}, '템플릿'),
           Object.entries(TEMPLATES).map(([kind, t]) => h('button', { type: 'button', 'data-k': `tp-${kind}`, onclick: () => useTemplate(kind) }, t.label))),
-        d.lines.map((line, i) => lineView(line, i, photos)),
+        d.lines.map((line, i) => [lineView(line, i, photos), h('div.under', {}, underOf(i, next))]),
         d.lines.at(-1)?.type === 'photo' && h('button.tail', { type: 'button', 'data-k': 'ln-tail', 'aria-label': '아래에 글 쓰기', onclick: addTail }),
         attach.area({ list: atts, label: false, pickers: false, onRemove: discard, onDiscard: discard, messages: ed.messages }),
         // 도구줄의 첨부 메뉴가 누를 파일 입력칸
@@ -589,10 +668,11 @@ export function createMemoUi(ctx) {
       h('div.tool', {},
         tool('mt-head', 'head', '소제목', () => toggleType('head'), short('소제목')),
         tool('mt-check', 'list', '체크', () => toggleType('check'), short('체크')),
+        tool('mt-bullet', 'bullet', '글머리표', () => toggleType('bullet')),
         tool('mt-photo', 'image', '갤러리에서 사진 넣기', pick(gallery)),
         tool('mt-camera', 'camera', '사진 찍어 넣기', pick(camera)),
         tool('mt-att', 'clip', '파일 첨부', attachMenu),
-        tool('mt-make', null, '할 일 만들기', makeTask, '할 일 만들기')));
+        tool('mt-make', 'plus', '할 일 만들기', makeTask, h('span.mk-t', {}, '할 일'))));
   }
 
   function renderEditor() {
@@ -633,7 +713,7 @@ export function createMemoUi(ctx) {
       h('button.tx', { type: 'button', 'data-k': `memo-${memo.id}`, onclick: () => open(memo.id) },
         h('b', {}, pin && !!memo.pinnedAt && icon('pin'), mark(titleOf(memo), words)),
         preview && h(full ? 'span.pre' : 'span.ex', {}, mark(preview, words)),
-        h('span.mt', {}, h('span', {}, mark(memo.client || NO_CLIENT, words)), clips > 0 && h('span.clip', {}, icon('clip'), String(clips)))),
+        h('span.mt', {}, h('span', {}, kindOf(memo) && `${kindLabel(kindOf(memo))}, `, mark(memo.client || NO_CLIENT, words)), clips > 0 && h('span.clip', {}, icon('clip'), String(clips)))),
       thumb,
       h('span.date', {}, shortDate(shownDate(memo), ctx.today())));
   }
@@ -655,8 +735,53 @@ export function createMemoUi(ctx) {
     $('main').querySelector('[data-k="q"]')?.focus();
   }
 
+  /* ---------- 휴지통 ---------- */
+  const openTrash = (on) => () => { ui.trash = on; ctx.render(); };
+  // 확인하는 사이에 복구됐을 수 있어 지금도 휴지통인 것만 지운다.
+  const wipe = (ids) => guard(() => {
+    const list = ids.map((id) => store.getMemo(id)).filter(isTrashed);
+    store.putMemos(list.map((m) => wipeMemo(m)));
+    sync.schedule();
+    ctx.render();
+  });
+  const restore = (id) => guard(() => {
+    const memo = store.getMemo(id);
+    if (!isTrashed(memo)) return ctx.render();
+    store.putMemo(restoreMemo(memo));
+    sync.schedule();
+    toast('복구했어요');
+    ctx.render();
+  });
+  function trashScreen() {
+    const bin = trashedMemos(store.memos());
+    return [
+      h('div.thd', {}, h('button.back', { type: 'button', 'data-k': 'tr-back', onclick: openTrash(false) }, icon('prev'), '메모'),
+        h('h1', {}, '휴지통'),
+        h('button.tbtn.red', {
+          type: 'button', 'data-k': 'tr-empty', disabled: !bin.length,
+          onclick: () => attach.confirm('휴지통을 비울까요?', [`메모 ${bin.length}건과 붙인 사진·파일이 지워집니다. 앱에서는 되살릴 수 없어요.`], '비우기', wipe(bin.map((m) => m.id)), true),
+        }, '비우기')),
+      h('p.thd-note', {}, '30일이 지나면 완전히 지워집니다.', h('br'), '× 는 지금 완전히 지웁니다.'),
+      bin.map((m) => h('div.row.trow', {},
+        h('div.tx', {}, h('b', {}, titleOf(m)), h('div.mt', {}, `${monthDay(localDate(new Date(m.trashedAt)))} 삭제, ${daysLeft(m, Date.now())}일 남음`)),
+        h('button.tbtn.u', { type: 'button', 'data-k': `tr-r-${m.id}`, onclick: restore(m.id) }, '복구'),
+        h('button.ib.red', {
+          type: 'button', 'data-k': `tr-x-${m.id}`, 'aria-label': `${titleOf(m)} 완전 삭제`,
+          onclick: () => attach.confirm('완전히 삭제할까요?', [`“${titleOf(m)}”과 붙인 사진·파일이 지워집니다. 앱에서는 되살릴 수 없어요.`], '완전 삭제', wipe([m.id]), true),
+        }, icon('x')))),
+      !bin.length && h('div.empty.small', {}, '휴지통이 비었습니다'),
+    ];
+  }
+  const kindMenu = (pool) => () => {
+    const item = (kind, label, count) => ({ key: `kf-${kind ?? 'all'}`, label, count, sel: ui.memoKind === kind, onclick: () => { ui.memoKind = kind; ctx.render(); } });
+    attach.sheetMenu('메모 종류', null, [item(null, '전체', pool.length),
+      ...KINDS.map(([kind, label]) => item(kind, label, pool.filter((m) => kindOf(m) === kind).length))]);
+  };
+
   function screen(items, state) {
+    if (ui.trash) return trashScreen();
     const memos = aliveMemos(store.memos());
+    const binned = trashedMemos(store.memos()).length;
     if (ui.query !== null) {
       const out = h('div', {}, results());
       return [
@@ -670,7 +795,9 @@ export function createMemoUi(ctx) {
     const clients = [...new Set(memos.map((m) => m.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
     if (ui.memoClient && ui.memoClient !== NO_CLIENT && !clients.includes(ui.memoClient)) ui.memoClient = null;
     const chosen = ui.memoClient;
-    const shown = chosen === null ? memos : memos.filter((m) => (m.client || NO_CLIENT) === chosen);
+    const ofClient = chosen === null ? memos : memos.filter((m) => (m.client || NO_CLIENT) === chosen);
+    const shown = ui.memoKind === null ? ofClient : ofClient.filter((m) => kindOf(m) === ui.memoKind);
+    const none = memos.length > 0 && !shown.length && h('div.empty.small', {}, '이 조건에 맞는 메모가 없습니다');
     const tab = (label, v) => h('button', { type: 'button', 'data-k': `mf-${label}`, 'aria-pressed': String(chosen === v), onclick: () => { ui.memoClient = v; ctx.render(); } }, label);
     const sort = (label) => h('button', { type: 'button', 'data-k': `ms-${label}`, 'aria-pressed': String(ui.memoSort === label), onclick: () => { ui.memoSort = label; ctx.render(); } }, label);
     const pinned = byPinned(shown);
@@ -684,25 +811,30 @@ export function createMemoUi(ctx) {
         .sort((a, b) => String(dueOf(a) ?? '9').localeCompare(String(dueOf(b) ?? '9')));
       content = [
         pinned.length > 0 && [heading('고정 메모', `${pinned.length}건`), list(pinned, { full: true })],
-        heading('메모', `${rest.length}건`), list(rest),
+        heading('메모', `${rest.length}건`), list(rest), none,
         tasks.length > 0 && [heading('할 일', `${tasks.length}건`), h('div', {}, tasks.map((t) => ctx.row(t, { client: false, date: true })))],
       ];
     } else if (ui.memoSort === '거래처별') {
       content = [...clients, ''].map((c) => {
-        const group = pinnedFirst(memos.filter((m) => (m.client || '') === c));
+        const group = pinnedFirst(shown.filter((m) => (m.client || '') === c));
         return group.length > 0 && [h('h3.cl', {}, h('span', {}, c || NO_CLIENT), h('small', {}, String(group.length))), list(group, { pin: true })];
       });
     } else if (pinned.length) {
       content = [heading('고정', String(pinned.length)), list(pinned), rest.length > 0 && [heading('메모', String(rest.length)), list(rest)]];
     } else content = list(rest);
+    if (chosen === null) content = [content, none];
     return [
       h('div.hd', {}, h('div', {}, h('h1', {}, '메모'), h('p', {}, `메모 ${memos.length}건`)),
         h('div.r', {}, h('button.ib', { type: 'button', 'data-k': 'm-search', 'aria-label': '검색', onclick: search }, icon('search')), ctx.gear())),
       memos.length > 0 ? h('div.filter', {}, tab('전체', null), clients.map((c) => tab(c, c)), tab(NO_CLIENT, NO_CLIENT)) : h('div.rule.gap'),
       ctx.statusLine(state),
       chosen !== null && chosen !== NO_CLIENT && h('button.rename-link', { type: 'button', 'data-k': 'm-rename', onclick: () => ctx.renameClient(chosen) }, '거래처 이름 바꾸기'),
-      memos.length > 0 && chosen === null && h('div.sort', {}, sort('최신순'), sort('거래처별')),
+      memos.length > 0 && h('div.sort', {},
+        h('button.kind', { type: 'button', 'data-k': 'm-kinds', 'aria-pressed': String(ui.memoKind !== null), onclick: kindMenu(ofClient) },
+          `종류: ${ui.memoKind === null ? '전체' : kindLabel(ui.memoKind)} ▾`),
+        chosen === null && [sort('최신순'), sort('거래처별')]),
       content,
+      binned > 0 && h('button.more.trash', { type: 'button', 'data-k': 'm-trash', onclick: openTrash(true) }, icon('trash'), `휴지통 ${binned}건`),
     ];
   }
 

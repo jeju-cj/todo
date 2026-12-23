@@ -361,8 +361,46 @@ textarea.in.tall{height:160px}
 .tool .make{margin-left:auto;background:var(--ink);color:var(--on-ink);border-radius:12px;padding:0 14px;font-weight:700}
 .tool .lb{white-space:nowrap}
 .tool .make{white-space:nowrap}
-@media (max-width:399px){.tool{padding:6px 8px}.tool .lb{display:none}}
-@media (max-width:359px){.tool{gap:0;padding:6px 4px}.tool .make{padding:0 8px;font-size:13px}}
+@media (max-width:459px){.tool{gap:0;padding:6px 8px}.tool .lb{display:none}}
+@media (min-width:1100px){.tool .lb{display:none}}
+.tool .make{gap:3px;padding:0 10px}
+.tool .make svg.i{width:16px;height:16px}
+@media (max-width:359px){.tool{padding:6px 4px}.tool .make{padding:0}.tool .mk-t{display:none}}
+/* 메모 2단계: 종류, 글머리표, 주소, 다음 연락일, 휴지통, 확인 창 */
+.meta{column-gap:14px}
+.sort{align-items:center}
+.sort .kind{margin-right:auto;padding-left:8px;font-size:14px}
+.menu button small{margin-left:auto;font-size:13px;color:var(--ink2);font-weight:400}
+.menu button.sel{font-weight:700;background:var(--bg2)}
+.ln .dot{width:5px;height:5px;border-radius:3px;background:currentColor;flex:none;margin:11px 8px 0 4px}
+.url{display:flex;align-items:center;gap:8px;min-height:44px;margin:2px 0 8px;padding:0 4px 0 10px;background:var(--bg2);border-radius:10px;font-size:13px;color:var(--ink2);text-decoration:none}
+.url svg.i{width:16px;height:16px;flex:none}
+.url span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.url b{color:var(--ink);font-size:14px}
+.url em{font-style:normal;color:var(--ink);font-weight:700;font-size:14px;text-decoration:underline;text-underline-offset:3px;padding:0 8px;flex:none}
+.sug{margin:8px 0;border:1px solid var(--ink);border-radius:12px;padding:10px 8px 6px 14px;font-size:15px}
+.sug>div{display:flex;justify-content:flex-end;gap:6px;margin-top:2px}
+.sug button{padding:0 14px;font-size:14px;color:var(--ink2);flex:none;white-space:nowrap}
+.sug .go{background:var(--ink);color:var(--on-ink);border-radius:10px;font-weight:700}
+.sug.made{display:flex;align-items:center;justify-content:space-between;gap:8px;border-color:var(--line);padding:2px 0 2px 14px;font-size:14px}
+.sug.made button{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.more.trash{display:flex;align-items:center;gap:6px}
+.more.trash svg.i{width:18px;height:18px}
+.thd{display:flex;align-items:center;gap:8px;min-height:60px;padding:6px 14px}
+.thd .back{display:flex;align-items:center;gap:2px;font-size:15px}
+.thd h1{flex:1;text-align:center;font-size:18px}
+.thd-note{font-size:13px;color:var(--ink2);padding:0 26px 12px;border-bottom:1px solid var(--ink)}
+.tbtn.red,.ib.red{color:var(--late)}
+.trow{gap:0;min-height:68px;margin-right:8px}
+.trow .tx{padding-right:6px;overflow-wrap:anywhere}
+.trow .u{text-decoration:underline;text-underline-offset:3px;flex:none}
+.shade.mid{align-items:center;z-index:5;padding:0 20px}
+.dlg{width:100%;max-width:340px;background:var(--bg);border-radius:16px;padding:20px 18px 10px}
+.dlg h4{font-size:17px;font-weight:700}
+.dlg p{font-size:15px;margin:10px 0 0;overflow-wrap:anywhere}
+.dlg .two{margin-top:16px}
+.btn.danger{background:var(--late);border-color:var(--late);color:var(--on-ink)}
+#fab[hidden]{display:none}
 /* 본문 사진 */
 .ph{position:relative;margin:8px 0;border-radius:10px;overflow:hidden;background:var(--bg2)}
 .ph-open{width:100%;display:block;min-height:96px}

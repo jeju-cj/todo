@@ -1,10 +1,10 @@
-// 메모: {id,title,body,date,client,attachments,createdAt,updatedAt,deleted,source}
-// body는 줄 표시('## ', '- [ ] ', '- [x] ')를 쓰는 글자 그대로라 채팅에서도 읽고 쓸 수 있다.
+// 메모: {id,title,body,date,client,attachments,createdAt,updatedAt,deleted,source,kind,pinnedAt,trashedAt,nextContact}
+// body는 줄 표시('## ', '- [ ] ', '- [x] ', '- ')를 쓰는 글자 그대로라 채팅에서도 읽고 쓸 수 있다.
 // 줄 전체가 '![설명](att:<첨부id>)'이면 본문 사진, 체크 줄 끝 '[→할 일](task:<id>)'는 할 일로 보낸 표시.
 import { liveAttachments, mergeAttachments } from './attach.js';
-import { isValidDate, localDate } from './dates.js';
+import { isValidDate, localDate, makeDate } from './dates.js';
 import { stampAfter } from './items.js';
-import { purge } from './merge.js';
+import { purge, TOMBSTONE_MS } from './merge.js';
 
 export const COPY_MARK = ' (충돌 사본)';
 export const newMemoId = (now = Date.now()) => `m${now.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -35,16 +35,97 @@ export function parseBody(body) {
     }
     const photo = PHOTO_LINE.exec(line);
     if (photo) return { type: 'photo', done: false, text: '', id: photo[2], alt: photo[1] };
+    if (line.startsWith('- ')) return { type: 'bullet', done: false, text: line.slice(2) };
     if (line.startsWith('## ')) return { type: 'head', done: false, text: line.slice(3) };
     return { type: 'text', done: false, text: line };
   });
 }
 // 내용을 다 지운 줄에는 보낸 표시를 남기지 않는다.
 export const serializeBody = (lines) => lines.map((l) => (l.type === 'check' ? `- [${l.done ? 'x' : ' '}] ${l.text}${l.task && l.text.trim() ? ` [→할 일](task:${l.task})` : ''}`
-  : l.type === 'photo' ? `![${l.alt ?? '사진'}](att:${l.id})` : l.type === 'head' ? `## ${l.text}` : l.text)).join('\n');
+  : l.type === 'photo' ? `![${l.alt ?? '사진'}](att:${l.id})` : l.type === 'head' ? `## ${l.text}` : l.type === 'bullet' ? `- ${l.text}` : l.text)).join('\n');
 export const photoIds = (m) => parseBody(m.body).filter((l) => l.type === 'photo').map((l) => l.id);
 // 공유 글에는 내부 표시를 내보내지 않는다.
 export const shareBody = (body) => serializeBody(parseBody(body).map((l) => (l.type === 'photo' ? { type: 'text', text: '(사진)' } : { ...l, task: undefined })));
+
+// 전체 복사: 저장용 표시 대신 읽는 글자로.
+export function copyText(m) {
+  const body = parseBody(m.body).map((l) => (l.type === 'check' ? `${l.done ? '☑' : '☐'} ${l.text}`
+    : l.type === 'bullet' ? `• ${l.text}` : l.type === 'photo' ? '(사진)' : l.text)).join('\n').replace(/\n+$/, '');
+  return [String(m.title ?? '').trim(), body].filter(Boolean).join('\n\n');
+}
+
+// 줄 안의 http·https 주소. [{href, host, rest}]
+export function linksOf(text) {
+  const out = [];
+  for (const [raw] of String(text ?? '').matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
+    let s = raw.replace(/[.,;:!?。、]+$/, '');
+    // 문장 괄호는 빼고, 주소 안의 짝 맞는 괄호는 남긴다.
+    while (/[)\]}]$/.test(s) && s.split(/[([{]/).length < s.split(/[)\]}]/).length) s = s.slice(0, -1).replace(/[.,;:!?]+$/, '');
+    try {
+      const url = new URL(s);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+      const rest = `${url.pathname}${url.search}${url.hash}`;
+      out.push({ href: url.href, host: url.host, rest: rest === '/' ? '' : rest });
+    } catch { /* 주소가 아니면 글자로만 둔다 */ }
+  }
+  return out;
+}
+
+/* ---------- 종류 ---------- */
+export const kindOf = (m) => (Object.hasOwn(TEMPLATES, m?.kind) ? m.kind : '');
+
+/* ---------- 다음 연락일 ---------- */
+export const NEXT_HEAD = '다음 연락일';
+const DATE_WORD = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)|(?<!\d)(\d{1,2})월\s*(\d{1,2})일|(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])/;
+
+// '12월 28일', '12/28', '2027-01-05'만. 연도가 없으면 from(메모 날짜) 이후 첫 날.
+export function readDate(text, from) {
+  const m = DATE_WORD.exec(String(text ?? ''));
+  if (!m) return null;
+  if (m[1]) {
+    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    return isValidDate(date) ? date : null;
+  }
+  const [month, day] = [Number(m[4] ?? m[6]), Number(m[5] ?? m[7])];
+  const year = Number(from.slice(0, 4));
+  for (let y = year; y <= year + 8; y++) { // 2/29는 윤년까지
+    const date = makeDate(y, month, day);
+    if (isValidDate(date) && date >= from) return date;
+  }
+  return null;
+}
+// '다음 연락일' 소제목 아래 첫 글 줄. {line, date|null}
+export function nextLine(lines) {
+  const head = lines.findIndex((l) => l.type === 'head' && l.text.trim() === NEXT_HEAD);
+  if (head < 0) return null;
+  for (let i = head + 1; i < lines.length && lines[i].type !== 'head'; i++) {
+    if (lines[i].type !== 'photo' && lines[i].text.trim()) return i;
+  }
+  return null;
+}
+// 할 일로 제안할 날짜. 지난 날은 제안하지 않는다(이미 답한 날짜인지는 부르는 쪽이 본다).
+export function nextContactOf(lines, from, today) {
+  const line = nextLine(lines);
+  if (line === null) return null;
+  const date = readDate(lines[line].text, from);
+  return date && date >= today ? { line, date } : null;
+}
+
+/* ---------- 휴지통 ---------- */
+export const TRASH_MS = TOMBSTONE_MS;
+export const isTrashed = (m) => !!(m?.deleted && m.trashedAt);
+export const trashedMemos = (memos) => memos.filter(isTrashed).sort((a, b) => b.trashedAt - a.trashedAt);
+export const daysLeft = (m, now) => Math.max(0, Math.ceil((m.trashedAt + TRASH_MS - now) / 86400000));
+export const trashMemo = (memo, { now = Date.now() } = {}) => editMemo(memo, { deleted: true, trashedAt: now }, { now });
+export const restoreMemo = (memo, { now = Date.now() } = {}) => editMemo(memo, { deleted: false, trashedAt: null }, { now });
+// 완전 삭제: 글을 비우고 첨부를 지운 것으로 표시한다(파일은 sync/extras.js가 지운다).
+export const wipeMemo = (memo, { now = Date.now() } = {}) => editMemo(memo, {
+  deleted: true, trashedAt: null, title: '', body: '', client: '', pinnedAt: null, nextContact: null,
+  attachments: (memo.attachments ?? []).map((a) => ({ ...a, deleted: true, at: now })),
+}, { now });
+export const expiredTrash = (memos, now) => memos.filter((m) => isTrashed(m) && now - m.trashedAt >= TRASH_MS);
+// 화면에 보이거나 휴지통에서 되살릴 수 있는 본문이 가리키는 사진
+export const keptPhotoIds = (memos) => new Set(memos.filter((m) => !m.deleted || m.trashedAt).flatMap(photoIds));
 
 /* ---------- 본문 고치기(화면은 ui/memo.js) ---------- */
 export const PHOTO_MAX = 20;
@@ -144,10 +225,11 @@ export function searchPreview(m, words) {
 }
 
 // 삭제 표시는 30일 뒤 정리하되, 살아 있는 본문(충돌 사본)이 보여 주는 사진의 첨부 정보가 있으면 남긴다.
+// 휴지통(trashedAt) 메모는 빼지 않는다. 먼저 wipeMemo로 바꿔 파일을 지운 뒤에 정리한다.
 export function purgeMemos(memos, now) {
-  const shown = new Set(memos.filter((m) => !m.deleted).flatMap(photoIds));
+  const shown = keptPhotoIds(memos);
   const kept = new Set(purge(memos, now));
-  return memos.filter((m) => kept.has(m) || (m.attachments ?? []).some((a) => shown.has(a.id)));
+  return memos.filter((m) => m.trashedAt || kept.has(m) || (m.attachments ?? []).some((a) => shown.has(a.id)));
 }
 
 const textLines = (m) => parseBody(m.body).map((l) => l.text.trim()).filter(Boolean);
@@ -200,6 +282,7 @@ export function mergeMemos(local, remote, { pending = {}, base = {}, now = Date.
       const copy = conflictCopy(loser);
       if (!ids.has(copy.id)) copies.push(copy);
     }
+    if (!merged.deleted && merged.trashedAt) merged.trashedAt = null; // 살아난 메모에 옛 삭제 시각을 남기지 않는다
     memos.push(merged);
     if (oursWins || JSON.stringify(merged.attachments ?? []) !== JSON.stringify(theirs.attachments ?? [])) ahead.push(merged.id);
   }

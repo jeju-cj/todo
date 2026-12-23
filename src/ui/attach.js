@@ -129,8 +129,20 @@ export function createAttachUi({ store, sync, extras, files, render, changed, to
     open(h('div.shade.bottom', { onclick: (e) => { if (e.target === e.currentTarget) close(); } },
       h('div.menu', { role: 'dialog', 'aria-label': title },
         h('h4', {}, title), note && h('p', {}, note), extra,
-        rows.map((r) => h(`button${r.red ? '.red' : ''}`, { type: 'button', 'data-k': r.key, disabled: r.disabled, onclick: () => { if (!r.submenu) close(); r.onclick(); } },
-          r.icon && icon(r.icon), r.label)))));
+        rows.map((r) => h(`button${r.red ? '.red' : ''}${r.sel ? '.sel' : ''}`, {
+          type: 'button', 'data-k': r.key, disabled: r.disabled, 'aria-current': r.sel ? 'true' : undefined,
+          onclick: () => { if (!r.submenu) close(); r.onclick(); },
+        }, r.icon && icon(r.icon), r.label, r.count !== undefined && h('small', {}, String(r.count)))))));
+  }
+
+  // 가운데 확인 창. lines: 문단 목록
+  function confirm(title, lines, yes, onYes, danger = false) {
+    open(h('div.shade.mid', { onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+      h('div.dlg', { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
+        h('h4', {}, title), lines.map((line) => h('p', {}, line)),
+        h('div.two', {},
+          h('button.btn', { type: 'button', 'data-k': 'dlg-no', onclick: close }, '취소'),
+          h(`button.btn.fill${danger ? '.danger' : ''}`, { type: 'button', 'data-k': 'dlg-yes', onclick: () => { close(); onYes(); } }, yes)))));
   }
 
   async function menu(att, o) {
@@ -170,5 +182,5 @@ export function createAttachUi({ store, sync, extras, files, render, changed, to
     draw();
   }
 
-  return { area, photo, stateOf, sheetMenu, close, isOpen: () => !!closeOver };
+  return { area, photo, stateOf, sheetMenu, confirm, close, isOpen: () => !!closeOver };
 }

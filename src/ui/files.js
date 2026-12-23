@@ -101,6 +101,29 @@ export function createFiles({ store, blobs }) {
     else save(att.name, await url(att));
     return true;
   }
+  async function saveFile(name, blob) {
+    if (inApp()) return toApp('save', name, blob);
+    const href = URL.createObjectURL(blob);
+    save(name, href);
+    setTimeout(() => URL.revokeObjectURL(href), 10000);
+  }
+  // 앱 화면(WebView)에서 clipboard가 막히면 옛 방식으로.
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;opacity:0';
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    }
+  }
   async function shareText(title, text) {
     if (inApp()) {
       window.__todoFile = { action: 'text', name: title, type: 'text/plain', data: text };
@@ -109,5 +132,5 @@ export function createFiles({ store, blobs }) {
     else await navigator.clipboard.writeText(text);
     return inApp() || !!navigator.share;
   }
-  return { get, url, run, shareText, canFetch, cached: (id) => urls.get(id) };
+  return { get, url, run, shareText, saveFile, copy, canFetch, cached: (id) => urls.get(id) };
 }
