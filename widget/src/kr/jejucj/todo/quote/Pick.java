@@ -21,7 +21,49 @@ public final class Pick {
         return (int) ((day * STRIDE + offset) % size);
     }
 
+    // 줄 수는 가장 적게 두고, 그 안에서 문장 끝에서 나누거나 줄 길이를 고르게 한다
     public static String wrap(String text, float max, Measure m) {
+        String packed = pack(text, max, m);
+        int lines = packed.split("\n").length;
+        String[] words = text.split(" ");
+        if (lines < 2) return packed;
+        for (String word : words) if (m.width(word) > max) return packed; // 낱말을 잘라야 하면 채우는 대로
+        int n = words.length;
+        double[][] best = new double[lines + 1][n + 1];
+        int[][] cut = new int[lines + 1][n + 1];
+        for (double[] row : best) java.util.Arrays.fill(row, Double.MAX_VALUE);
+        best[0][n] = 0;
+        for (int k = 1; k <= lines; k++) {
+            for (int i = n - 1; i >= 0; i--) {
+                String line = "";
+                for (int j = i + 1; j <= n; j++) {
+                    line = line.isEmpty() ? words[j - 1] : line + " " + words[j - 1];
+                    float width = m.width(line);
+                    if (width > max) break;
+                    if (best[k - 1][j] == Double.MAX_VALUE) continue;
+                    double cost = (max - width) * (max - width) + best[k - 1][j];
+                    // 문장 중간에서 끊으면 불리하게
+                    if (j < n && ".!?,".indexOf(line.charAt(line.length() - 1)) < 0) cost += max * max / 4.0;
+                    if (cost < best[k][i]) {
+                        best[k][i] = cost;
+                        cut[k][i] = j;
+                    }
+                }
+            }
+        }
+        if (best[lines][0] == Double.MAX_VALUE) return packed;
+        StringBuilder out = new StringBuilder();
+        for (int k = lines, i = 0; k > 0; k--) {
+            int j = cut[k][i];
+            for (int w = i; w < j; w++) out.append(w > i ? " " : "").append(words[w]);
+            if (k > 1) out.append('\n');
+            i = j;
+        }
+        return out.toString();
+    }
+
+    // 앞에서부터 채우는 줄바꿈 (줄 수를 세는 데에도 쓴다)
+    private static String pack(String text, float max, Measure m) {
         StringBuilder out = new StringBuilder();
         String line = "";
         for (String word : text.split(" ")) {
@@ -48,7 +90,7 @@ public final class Pick {
             boolean ok = true;
             for (String word : text.split(" ")) ok &= m.width(word, px) <= width;
             if (ok) {
-                String wrapped = wrap(text, width, new Measure() { public float width(String s) { return m.width(s, px); } });
+                String wrapped = pack(text, width, new Measure() { public float width(String s) { return m.width(s, px); } });
                 ok = wrapped.split("\n").length * px * lineHeight <= height;
             }
             if (ok) low = px; else high = px - 1;

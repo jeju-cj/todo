@@ -19,6 +19,12 @@ public class PickTest {
         check(Pick.wrap("천천히 가도 괜찮아. 멈추지만 않으면.", 12, chars).equals("천천히 가도 괜찮아.\n멈추지만 않으면."), "낱말 단위");
         check(Pick.wrap("가나다라마바사", 3, chars).equals("가나다\n라마바\n사"), "긴 낱말은 잘라서");
 
+        // 줄바꿈: 문장 끝에서, 아니면 줄 길이가 고르게 (마지막 낱말 하나만 넘어가지 않게)
+        String ad = "아무것도 더하지 않는다. 아무것도 빼지 않는다.";
+        check(Pick.wrap(ad, 22, chars).equals("아무것도 더하지 않는다.\n아무것도 빼지 않는다."), "문장 끝에서");
+        check(Pick.wrap("하나 둘 셋 넷 다섯 여섯", 13, chars).equals("하나 둘 셋\n넷 다섯 여섯"), "고르게");
+        check(Pick.wrap("가 나. 다라마바 사아 자차", 14, chars).split("\n").length == 2, "줄 수는 늘리지 않음");
+
         // 글자 폭 = 글자 수 x 크기, 줄 높이 = 크기
         Pick.Sized sized = new Pick.Sized() { public float width(String s, int px) { return s.length() * px; } };
         String two = "가나다 라마바";
