@@ -212,6 +212,6 @@ test('오늘의 한마디: 고전 명언은 없고, 일본 카피는 원문과 �
   const classic = /논어|도덕경|맹자|순자|중용|대학|손자병법|사기|명심보감/;
   assert.deepEqual(QUOTES.filter((q) => classic.test(q.source)), []);
   const ads = QUOTES.filter((q) => q.source.includes('\n'));
-  assert.equal(ads.length, 50);
+  assert.equal(ads.length, 53);
   assert.deepEqual(ads.filter((q) => !/[぀-ヿ一-鿿]/.test(q.source.split('\n')[0])), []);
 });
