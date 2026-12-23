@@ -206,12 +206,13 @@ export function startApp({ store, sync, blobs, extras }) {
 
   /* ---------- 입력 시트 ---------- */
   function newForm(preset = {}) {
-    const due = preset.due ?? (ui.view === '오늘' ? ui.day : today);
+    // 새 할 일의 마감은 '없음'이 기본. 달력에서 다른 날을 골라 둔 채 만들면 그 날짜.
+    const due = preset.due ?? (ui.view === '오늘' && ui.day !== today ? ui.day : '');
     return {
       id: null, kind: 'task', recordId: newId(), touched: false, daysTouched: false,
       area: ui.view === '생활' ? 'life' : 'work', title: '',
       client: ui.client ?? (ui.view === '업무' && ui.filter && ui.filter !== NO_CLIENT ? ui.filter : ''),
-      due, repeat: 'none', weekdays: [weekday(due)], note: '', body: '',
+      due, baseDue: due, repeat: 'none', weekdays: [weekday(due || today)], note: '', body: '',
       atts: [], pending: new Map(), removed: [], messages: [], ...preset,
     };
   }
@@ -222,7 +223,7 @@ export function startApp({ store, sync, blobs, extras }) {
   // preset: 다음 연락일처럼 마감·거래처를 정해서 열 때
   function openTaskFromMemo(source, title, onSaved, preset = {}) {
     const client = source.client || [...alive(store.items())].reverse().find((t) => t.client)?.client || '';
-    openAdd({ title, area: 'work', client, due: source.date && source.date >= today ? source.date : today, memoId: source.id, onSaved, ...preset });
+    openAdd({ title, area: 'work', client, due: source.date && source.date > today ? source.date : '', memoId: source.id, onSaved, ...preset });
   }
   function openEdit(id) {
     const item = store.get(id);
@@ -241,6 +242,9 @@ export function startApp({ store, sync, blobs, extras }) {
   function setForm(patch) {
     const f = ui.sheet;
     Object.assign(f, patch, { touched: true });
+    if ('due' in patch) f.dueSet = true;
+    // 메모의 날짜는 오늘이 기본. 날짜를 직접 고르기 전에는 종류에 따라 바꾼다.
+    if ('kind' in patch && !f.id && !f.dueSet) f.due = f.kind === 'memo' ? f.baseDue || today : f.baseDue;
     if ('repeat' in patch && f.repeat !== 'none' && !f.due) f.due = today;
     if (('due' in patch || 'repeat' in patch) && !f.daysTouched && isValidDate(f.due)) f.weekdays = [weekday(f.due)];
     renderLayer();
@@ -731,7 +735,9 @@ export function startApp({ store, sync, blobs, extras }) {
       !f.id && clients.length > 0 && options(clients.map((c) => toggleButton(`fc-${c}`, c, f.client === c, () => setForm({ client: c })))));
     const quick = memoKind ? [['오늘', today]] : [['오늘', today], ['내일', addDays(today, 1)], ['다음 주', addDays(today, 7 - ((weekday(today) + 6) % 7))]];
     const custom = !!f.due && !quick.some(([, value]) => value === f.due);
+    const none = toggleButton('q-none', '없음', !f.due, () => setForm({ due: '', repeat: 'none' }));
     const due = field(memoKind ? '날짜' : '마감', options(
+      !memoKind && none,
       quick.map(([label, value]) => toggleButton(`q-${label}`, label, f.due === value, () => setForm({ due: value }))),
       h(`span.pick${custom ? '.on' : ''}`, {}, custom ? monthDay(f.due) : '날짜 선택',
         h('input', {
@@ -739,7 +745,7 @@ export function startApp({ store, sync, blobs, extras }) {
           onclick: (e) => { try { e.target.showPicker?.(); } catch { /* 지원하지 않는 브라우저 */ } },
           onchange: (e) => setForm(e.target.value ? { due: e.target.value } : { due: '', repeat: 'none' }),
         })),
-      toggleButton('q-none', '없음', !f.due, () => setForm({ due: '', repeat: 'none' }))));
+      memoKind && none));
     const files_ = h('div.f-row', {}, attach.area({
       list: f.atts, removed: f.removed, messages: f.messages, pc: desktop.matches, onAdd: sheetAdd, onRemove: sheetRemove, onDiscard: sheetDiscard,
     }));
