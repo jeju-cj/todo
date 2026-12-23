@@ -13,6 +13,10 @@
 폰에 설치하려면 HTTPS 주소(GitHub Pages)가 필요하다. 배포는 대표 승인 후에만 한다.
 로컬에서 동기화까지 시험할 때는 설정의 파일 경로를 `todos-test.json`으로 바꾼다.
 
+## 화면 꾸미기
+- 설정 > 테마 변경: 색상 5개와 화면 모드(자동·밝게·어둡게). 이 기기에만 저장한다. 첫 값은 기본+자동.
+- 앱을 새로 켜면 오늘의 한마디가 1.5초 보인다(누르면 넘어감). 새로고침에는 안 뜨고, 설정에서 한마디를 끄면 안 뜬다.
+
 ## 테스트 (Node 20 이상, 설치할 것 없음)
 
     node --test
@@ -26,6 +30,7 @@
 | `src/storage/store.js`, `blobs.js` | 기기 저장, 설정, 첨부 보관(IndexedDB) |
 | `src/sync/github.js`, `engine.js`, `extras.js` | GitHub API, 할 일 동기화, 메모·설정·일정·첨부 |
 | `src/ui/` | 화면 |
+| `src/theme-boot.js` | 첫 그림 전에 테마 적용 |
 | `styles.css`, `index.html` | 모양, 진입 |
 | `sw.js`, `manifest.webmanifest`, `icons/` | 설치·오프라인 |
 

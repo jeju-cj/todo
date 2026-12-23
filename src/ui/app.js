@@ -20,6 +20,7 @@ import { createFiles, prepare } from './files.js';
 import { clock, dayName, DAYS, dueLabel, longDate, monthDay, repeatText, stampText } from './format.js';
 import { createMemoUi } from './memo.js';
 import * as motion from './motion.js';
+import { createThemePicker } from './themepicker.js';
 import { createWeekBox } from './weekbox.js';
 import { fillPrint, printNow } from './print.js';
 
@@ -999,6 +1000,28 @@ export function startApp({ store, sync, blobs, extras }) {
     store.putMemos(expiredTrash(store.memos(), Date.now()).map((m) => wipeMemo(m)));
   });
 
+  /* ---------- 테마 변경 ---------- */
+  const closeThemer = () => {
+    themer.close();
+    render();
+    $('layer').querySelector('[data-k="set-theme"]')?.focus({ preventScroll: true });
+  };
+  const themer = createThemePicker({
+    root: $('themer'),
+    onCancel: () => closeThemer(),
+    onApply: guard((value) => { globalThis.todoTheme.write(value); closeThemer(); }),
+  });
+  const openThemer = () => { themer.open(); back.sync(); };
+  function themeRow() {
+    const { THEMES, MODES, read } = globalThis.todoTheme;
+    const now = read();
+    const nameOf = (list, key) => list.find(([k]) => k === key)[1];
+    const dot = h('i', { 'data-theme': now.theme });
+    dot.toggleAttribute('data-dark', document.documentElement.hasAttribute('data-dark'));
+    return h('div.f-row', {}, h('button.themerow', { type: 'button', 'data-k': 'set-theme', onclick: openThemer },
+      h('span', {}, '테마 변경'), dot, h('span.cap', {}, `${nameOf(THEMES, now.theme)}, ${nameOf(MODES, now.mode)}`), icon('next')));
+  }
+
   function settings() {
     const s = ui.settings;
     const saved = !!store.config().token;
@@ -1014,6 +1037,7 @@ export function startApp({ store, sync, blobs, extras }) {
       h('div.sheet.settings', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '설정' },
         h('div.sh', {}, h('span.tbtn'), h('b', {}, '설정'), h('button.tbtn', { type: 'button', 'data-k': 's-close', onclick: close }, '닫기')),
         h('div.body', {},
+          themeRow(),
           startViewField(),
           h('div.f-row', {}, h(`button.sw${store.quoteOn() ? '.on' : ''}.first`, {
             type: 'button', role: 'switch', 'aria-checked': String(store.quoteOn()), 'data-k': 'set-quote', onclick: () => share({ quote: !store.quoteOn() }),
@@ -1081,6 +1105,7 @@ export function startApp({ store, sync, blobs, extras }) {
     desktop.matches && !wide.matches && ui.view !== '메모' && alive(store.items()).some((t) => t.id === ui.selected) && 'detail',
     !wide.matches && memo.isOpen() && 'editor',
     ui.settings && 'settings',
+    themer.isOpen() && 'themer',
     ui.rename && 'rename',
     ui.sheet && 'sheet',
     attach.isOpen() && 'over',
@@ -1091,6 +1116,7 @@ export function startApp({ store, sync, blobs, extras }) {
     const top = layers().at(-1);
     if (top === 'over') return attach.close();
     if (top === 'editor') return memo.close();
+    if (top === 'themer') return closeThemer();
     if (top === 'rename') ui.rename = null;
     else if (top === 'sheet') ui.sheet = null;
     else if (top === 'settings') ui.settings = null;

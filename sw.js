@@ -1,6 +1,6 @@
 // 앱 파일만 캐시한다(api.github.com 요청은 건드리지 않는다). 네트워크 우선이라 새 버전이 바로 반영된다.
 // 앱 파일을 바꿔 배포할 때 VERSION을 올린다.
-const VERSION = 'todo-shell-v11';
+const VERSION = 'todo-shell-v12';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
@@ -13,6 +13,7 @@ const SHELL = [
   './src/core/quotes.js', './src/ui/print.js',
   './src/core/expand.js', './src/core/reopen.js', './src/ui/weekbox.js',
   './src/ui/back.js', './src/ui/motion.js',
+  './src/theme-boot.js', './src/core/splash.js', './src/ui/splash.js', './src/ui/themepicker.js',
 ];
 const SHELL_URLS = new Set(SHELL.map((p) => new URL(p, self.location).href));
 
@@ -29,12 +30,13 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || !SHELL_URLS.has(e.request.url)) return;
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then((res) => {
+  const url = e.request.url.split('#')[0]; // 안드로이드 앱이 붙이는 #add는 같은 파일이다
+  if (e.request.method !== 'GET' || !SHELL_URLS.has(url)) return;
+  e.respondWith(fetch(url, { cache: 'no-cache' }).then((res) => {
     if (res.ok) {
       const copy = res.clone();
       e.waitUntil(caches.open(VERSION).then((c) => c.put(e.request, copy)));
     }
     return res;
-  }).catch(() => caches.match(e.request)));
+  }).catch(() => caches.match(url)));
 });
