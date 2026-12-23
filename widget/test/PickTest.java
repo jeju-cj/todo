@@ -19,6 +19,15 @@ public class PickTest {
         check(Pick.wrap("천천히 가도 괜찮아. 멈추지만 않으면.", 12, chars).equals("천천히 가도 괜찮아.\n멈추지만 않으면."), "낱말 단위");
         check(Pick.wrap("가나다라마바사", 3, chars).equals("가나다\n라마바\n사"), "긴 낱말은 잘라서");
 
+        // 글자 폭 = 글자 수 x 크기, 줄 높이 = 크기
+        Pick.Sized sized = new Pick.Sized() { public float width(String s, int px) { return s.length() * px; } };
+        String two = "가나다 라마바";
+        check(Pick.fit(two, 70, 20, 1.0f, 8, 100, sized) == 10, "한 줄에 꽉 차게");
+        check(Pick.fit(two, 60, 40, 1.0f, 8, 100, sized) == 20, "두 줄이 되면 더 크게");
+        check(Pick.fit(two, 600, 400, 1.0f, 8, 100, sized) == 100, "가장 큰 크기에서 멈춤");
+        check(Pick.fit("가나다라마바사아", 40, 400, 1.0f, 4, 100, sized) == 5, "낱말을 쪼개지 않는 크기로");
+        check(Pick.fit("가나다라마바사아자차", 20, 20, 1.0f, 8, 100, sized) == 8, "아무리 좁아도 최소 크기");
+
         StringBuilder ok = new StringBuilder();
         for (int i = 0; i < 60; i++) ok.append("문구 ").append(i).append('\n');
         List<String> list = Pick.parse(ok.toString());

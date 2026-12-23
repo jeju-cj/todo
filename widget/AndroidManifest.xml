@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.jejucj.todo.quote">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- '앱 열기'에서 설치된 앱 목록을 보려면 필요 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application android:label="한마디" android:icon="@mipmap/ic_launcher" android:allowBackup="false">
         <activity android:name=".Settings" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
@@ -11,11 +18,29 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
-        <receiver android:name=".QuoteWidget" android:exported="true" android:label="한마디">
+        <receiver android:name=".QuoteWidget$Small" android:exported="true" android:label="한마디 2×2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small" />
+        </receiver>
+        <receiver android:name=".QuoteWidget$Strip" android:exported="true" android:label="한마디 4×1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_strip" />
+        </receiver>
+        <receiver android:name=".QuoteWidget" android:exported="true" android:label="한마디 4×2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver android:name=".QuoteWidget$Large" android:exported="true" android:label="한마디 4×4">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large" />
         </receiver>
     </application>
 </manifest>

@@ -1,8 +1,8 @@
 package kr.jejucj.todo.quote;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,28 +11,42 @@ import android.os.Bundle;
 import android.widget.RemoteViews;
 
 public class QuoteWidget extends AppWidgetProvider {
-    private static final String NEXT = "kr.jejucj.todo.quote.NEXT";
+    static final String NEXT = "kr.jejucj.todo.quote.NEXT";
+
+    // 크기별 위젯: 이름, 종류, 처음 크기(dp)
+    static final String[] SIZE_NAMES = {"2×2", "4×1", "4×2", "4×4"};
+    static final Class<?>[] SIZE_CLASSES = {Small.class, Strip.class, QuoteWidget.class, Large.class};
+    static final int[][] SIZE_DP = {{150, 150}, {320, 70}, {320, 150}, {320, 320}};
+
+    public static class Small extends QuoteWidget {}
+    public static class Strip extends QuoteWidget {}
+    public static class Large extends QuoteWidget {}
 
     static void renderAll(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        for (int id : manager.getAppWidgetIds(new ComponentName(c, QuoteWidget.class))) render(c, manager, id);
+        for (Class<?> kind : SIZE_CLASSES) {
+            for (int id : manager.getAppWidgetIds(new ComponentName(c, kind))) render(c, manager, id);
+        }
     }
 
     static void render(Context c, AppWidgetManager manager, int id) {
+        int[] base = SIZE_DP[2];
+        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+        for (int i = 0; info != null && i < SIZE_CLASSES.length; i++) {
+            if (info.provider.getClassName().equals(SIZE_CLASSES[i].getName())) base = SIZE_DP[i];
+        }
         Bundle size = manager.getAppWidgetOptions(id);
         float density = c.getResources().getDisplayMetrics().density;
-        // 세로 화면의 위젯 크기(dp). 런처가 알려 주지 않으면 4x2쯤으로 본다.
+        // 세로 화면의 위젯 크기(dp). 런처가 알려 주지 않으면 종류별 처음 크기로 본다.
         int w = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int h = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        w = Math.min(w > 0 ? w : 320, 420);
-        h = Math.min(h > 0 ? h : 110, 400);
+        w = Math.min(w > 0 ? w : base[0], 420);
+        h = Math.min(h > 0 ? h : base[1], 420);
         String text = Quotes.current(c);
         RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget);
         views.setImageViewBitmap(R.id.text, Style.load(c).draw(c, (int) (w * density), (int) (h * density), text));
         views.setContentDescription(R.id.text, text);
-        Intent next = new Intent(c, QuoteWidget.class).setAction(NEXT);
-        views.setOnClickPendingIntent(R.id.text, PendingIntent.getBroadcast(c, 0, next,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        views.setOnClickPendingIntent(R.id.text, Tap.intent(c));
         manager.updateAppWidget(id, views);
     }
 

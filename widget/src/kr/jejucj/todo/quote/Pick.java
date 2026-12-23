@@ -6,6 +6,7 @@ import java.util.List;
 // 안드로이드에 기대지 않는 규칙: 그날의 문구, 줄바꿈, 받은 목록 검사.
 public final class Pick {
     public interface Measure { float width(String text); }
+    public interface Sized { float width(String text, int px); }
 
     private static final int STRIDE = 37; // src/core/quotes.js의 STRIDE와 같아야 한다
 
@@ -36,6 +37,23 @@ public final class Pick {
             }
         }
         return out.append(line).toString();
+    }
+
+    // 낱말을 쪼개지 않고 width x height 안에 들어가는 가장 큰 글자 크기. 없으면 min.
+    public static int fit(String text, float width, float height, float lineHeight, int min, int max, final Sized m) {
+        int low = min;
+        int high = max;
+        while (low < high) {
+            final int px = (low + high + 1) / 2;
+            boolean ok = true;
+            for (String word : text.split(" ")) ok &= m.width(word, px) <= width;
+            if (ok) {
+                String wrapped = wrap(text, width, new Measure() { public float width(String s) { return m.width(s, px); } });
+                ok = wrapped.split("\n").length * px * lineHeight <= height;
+            }
+            if (ok) low = px; else high = px - 1;
+        }
+        return low;
     }
 
     // 문구 목록이 아니면 null
