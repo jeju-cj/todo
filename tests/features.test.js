@@ -202,9 +202,25 @@ test('오늘의 한마디: 100개 이상, 60자 이내, 중복 없음, 날짜마
   assert.equal(new Set(QUOTES.map((q) => q.text)).size, QUOTES.length);
   assert.deepEqual(QUOTES.filter((q) => q.text.length > 60), []);
   assert.equal(quoteFor('2026-12-23'), quoteFor('2026-12-23'));
-  const start = Date.UTC(2026, 0, 1);
+  const first = Math.ceil(20454 / QUOTES.length) * QUOTES.length; // 한 바퀴가 시작하는 날
+  const start = first * 86400000;
   const seen = new Set(Array.from({ length: QUOTES.length }, (_, i) => quoteFor(new Date(start + i * 86400000).toISOString().slice(0, 10))));
   assert.equal(seen.size, QUOTES.length, '한 바퀴 동안 겹치지 않는다');
+});
+
+test('오늘의 한마디: 순서는 목록과 상관없이 섞이고 바퀴마다 다르다', async () => {
+  const { pickIndex } = await import('../src/core/quotes.js');
+  const n = 197;
+  const round = (c) => Array.from({ length: n }, (_, i) => pickIndex(c * n + i, 0, n));
+  const a = round(104);
+  assert.equal(new Set(a).size, n);
+  assert.notDeepEqual(a, round(105));
+  const steps = new Set(a.slice(1).map((v, i) => (v - a[i] + n) % n));
+  assert.ok(steps.size > 80, `간격이 일정하면 안 된다: ${steps.size}`);
+  const day = 104 * n;
+  const taps = Array.from({ length: n }, (_, k) => pickIndex(day, k, n));
+  assert.equal(new Set(taps).size, n, '다음 문구를 눌러도 겹치지 않는다');
+  assert.ok(taps.filter((v, i) => i && v === taps[i - 1] + 1).length < 8, '다음 문구가 목록의 다음 줄이 아니다');
 });
 
 test('오늘의 한마디: 고전 명언은 없고, 일본 카피는 원문과 광고주를 두 줄로', async () => {

@@ -135,10 +135,29 @@ export const QUOTES = [
   ...KFILMS.map(([text, film, year]) => ({ text, source: `영화 「${film}」 · ${year}` })),
   ...OWN.map((text) => ({ text, source: '' })),
 ];
-const STRIDE = 37; // QUOTES 길이와 서로소(테스트로 확인). 종류가 날마다 섞인다.
+// 한 바퀴(문구 수만큼의 날)마다 새로 섞어서, 한 바퀴 안에서는 겹치지 않는다.
+// 위젯의 Pick.index와 같은 계산이어야 한다(widget/test.sh가 맞춰 본다).
+const STEP = 37; // '다음 문구' 한 번에 건너뛰는 칸. 문구 수와 서로소(테스트로 확인).
+
+export function pickIndex(day, offset, size) {
+  const order = Array.from({ length: size }, (_, i) => i);
+  let x = Math.imul(Math.floor(day / size) + 1, 0x9e3779b1) | 1;
+  const random = () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return x >>> 0;
+  };
+  for (let i = 0; i < 8; i++) random();
+  for (let i = size - 1; i > 0; i--) {
+    const j = random() % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order[(day + offset * STEP) % size];
+}
 
 export function quoteFor(date) {
   const [y, m, d] = date.split('-').map(Number);
   const day = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
-  return QUOTES[(day * STRIDE) % QUOTES.length];
+  return QUOTES[pickIndex(day, 0, QUOTES.length)];
 }

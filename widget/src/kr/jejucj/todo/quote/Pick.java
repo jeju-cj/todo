@@ -8,7 +8,7 @@ public final class Pick {
     public interface Measure { float width(String text); }
     public interface Sized { float width(String text, int px); }
 
-    private static final int STRIDE = 37; // src/core/quotes.js의 STRIDE와 같아야 한다
+    private static final int STEP = 37; // src/core/quotes.js의 STEP과 같아야 한다
 
     public static long day(int year, int month, int date) {
         java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
@@ -17,8 +17,27 @@ public final class Pick {
         return c.getTimeInMillis() / 86400000L;
     }
 
+    // src/core/quotes.js의 pickIndex와 같은 계산: 한 바퀴마다 새로 섞는다
     public static int index(long day, int offset, int size) {
-        return (int) ((day * STRIDE + offset) % size);
+        int[] order = new int[size];
+        for (int i = 0; i < size; i++) order[i] = i;
+        int x = ((int) (day / size) + 1) * 0x9E3779B1 | 1;
+        for (int i = 0; i < 8; i++) x = next(x);
+        for (int i = size - 1; i > 0; i--) {
+            x = next(x);
+            int j = (int) ((x & 0xffffffffL) % (i + 1));
+            int keep = order[i];
+            order[i] = order[j];
+            order[j] = keep;
+        }
+        return order[(int) ((day + (long) offset * STEP) % size)];
+    }
+
+    private static int next(int x) {
+        x ^= x << 13;
+        x ^= x >>> 17;
+        x ^= x << 5;
+        return x;
     }
 
     // 줄 수는 가장 적게 두고, 그 안에서 문장 끝에서 나누거나 줄 길이를 고르게 한다
