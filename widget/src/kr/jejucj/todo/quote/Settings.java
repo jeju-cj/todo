@@ -197,7 +197,7 @@ public class Settings extends Activity {
 
     private void store() {
         style.save(this);
-        Style.prefs(this).edit().putInt("tap", tap).putString("app", app).putInt("sizeChoice", sizeChoice).apply();
+        Style.prefs(this).edit().putInt("action", tap).putString("app", app).putInt("sizeChoice", sizeChoice).apply();
         QuoteWidget.renderAll(this);
     }
 
@@ -213,7 +213,7 @@ public class Settings extends Activity {
         page.setPadding(dp(20), dp(20), dp(20), dp(20));
         page.setBackgroundColor(0xFFFFFFFF);
 
-        tap = Style.prefs(this).getInt("tap", Tap.NEXT);
+        tap = Style.prefs(this).getInt("action", Tap.SETUP);
         app = Style.prefs(this).getString("app", "");
         sizeChoice = Math.max(0, Math.min(sizes.length - 1, Style.prefs(this).getInt("sizeChoice", 2)));
         // 놓여 있는 위젯에서 열었으면 그 크기로 미리 보여 준다
