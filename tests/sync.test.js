@@ -9,12 +9,13 @@ import { decodeBase64, encodeBase64, REPO_URL } from '../src/sync/github.js';
 const TOKEN = 'fake_token_for_tests';
 
 function fakeGitHub() {
-  const gh = { files: {}, calls: [], version: 0, hooks: [] };
+  const gh = { files: {}, calls: [], version: 0, hooks: [], access: true };
   const reply = (status, body, headers = {}) => ({ status, json: async () => body, headers: { get: (k) => headers[k.toLowerCase()] ?? null } });
   gh.write = (path, doc) => (gh.files[path] = { sha: `sha${++gh.version}`, content: encodeBase64(JSON.stringify(doc)) });
   gh.read = (path) => JSON.parse(decodeBase64(gh.files[path].content));
   gh.fetch = async (url, init) => {
     const method = init.method ?? 'GET';
+    if (url === REPO_URL.replace('/contents/', '')) return reply(gh.access ? 200 : 404, {});
     const path = url.slice(REPO_URL.length);
     gh.calls.push({ method, path, headers: init.headers, body: init.body && JSON.parse(init.body) });
     const hooked = gh.hooks.shift()?.(method, path);
@@ -87,6 +88,15 @@ test('404 첫 생성: sha 없이 PUT, 헤더와 커밋 메시지', async () => {
   assert.equal(gh.read('todos.json').items[0].title, '하나');
   assert.equal(pendingCount(d), 0);
   assert.equal(d.sync.status().kind, 'ok');
+});
+
+test('저장소 권한이 없으면 파일 없음이 아니라 접근 오류', async () => {
+  const gh = fakeGitHub();
+  gh.access = false;
+  const d = device(gh);
+  await d.sync.sync();
+  assert.equal(d.sync.status().kind, 'error');
+  assert.match(d.sync.status().message, /저장소에 접근할 수 없습니다/);
 });
 
 test('빈 상태에서 404면 파일을 만들지 않음', async () => {

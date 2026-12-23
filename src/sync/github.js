@@ -43,7 +43,12 @@ function fail(status) {
 export async function pull(fetchFn, { token, path, etag }) {
   const res = await request(fetchFn, REPO_URL + path, { token, headers: etag ? { 'If-None-Match': etag } : {} });
   if (res.status === 304) return { type: 'unchanged' };
-  if (res.status === 404) return { type: 'missing' };
+  if (res.status === 404) {
+    // 비공개 저장소는 권한이 없어도 404라서, 저장소가 보이는지 따로 확인한다.
+    const repo = await request(fetchFn, REPO_URL.replace('/contents/', ''), { token });
+    if (repo.status !== 200) throw fail(repo.status);
+    return { type: 'missing' };
+  }
   if (res.status !== 200) throw fail(res.status);
   let body, doc;
   try {
