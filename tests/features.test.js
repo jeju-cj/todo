@@ -206,3 +206,12 @@ test('오늘의 한마디: 100개 이상, 60자 이내, 중복 없음, 날짜마
   const seen = new Set(Array.from({ length: QUOTES.length }, (_, i) => quoteFor(new Date(start + i * 86400000).toISOString().slice(0, 10))));
   assert.equal(seen.size, QUOTES.length, '한 바퀴 동안 겹치지 않는다');
 });
+
+test('오늘의 한마디: 고전 명언은 없고, 일본 카피는 원문과 광고주를 두 줄로', async () => {
+  const { QUOTES } = await import('../src/core/quotes.js');
+  const classic = /논어|도덕경|맹자|순자|중용|대학|손자병법|사기|명심보감/;
+  assert.deepEqual(QUOTES.filter((q) => classic.test(q.source)), []);
+  const ads = QUOTES.filter((q) => q.source.includes('\n'));
+  assert.equal(ads.length, 16);
+  assert.deepEqual(ads.filter((q) => !/[぀-ヿ一-鿿]/.test(q.source.split('\n')[0])), []);
+});

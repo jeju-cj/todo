@@ -470,7 +470,7 @@ textarea.in.tall{height:160px}
 
 /* 오늘의 한마디 */
 .quote{margin:auto auto 0;width:fit-content;max-width:min(580px,calc(100% - 48px));padding-top:20px;text-align:center;font-size:15px;font-weight:700;line-height:1.6;color:var(--ink2)}
-.quote small{display:block;font-size:13px;font-weight:400;text-align:right}
+.quote small{display:block;white-space:pre-line;font-size:13px;font-weight:400;text-align:right}
 .quote{word-break:keep-all}
 #app.today #main{display:flex;flex-direction:column;padding-bottom:calc(var(--tabs) + 88px)}
 #app.today #main>*{flex:none}
@@ -513,7 +513,7 @@ textarea.in.tall{height:160px}
   .pr-lines i{display:block;height:8.5mm;border-bottom:1px solid #999}
   .pr footer{border-top:1px solid #000;padding-top:2mm;font-size:10pt;text-align:right;break-inside:avoid}
   .pr footer>div{width:fit-content;max-width:100%;margin:0 0 0 auto;font-weight:700;line-height:1.6}
-  .pr footer small{font-size:8.5pt;font-weight:400;text-align:right}
+  .pr footer small{display:block;white-space:pre-line;font-size:8.5pt;font-weight:400;text-align:right}
 }
 
 /* 설정의 테마 변경 줄 */
@@ -587,6 +587,6 @@ textarea.in.tall{height:160px}
 @keyframes splash-in{from{opacity:0}}
 #splash b{display:block;font-size:28px;line-height:1.55;letter-spacing:-.5px;text-wrap:balance}
 #splash i{display:block;font-style:normal}
-#splash small{display:block;text-align:right;font-size:15px;color:var(--ink2);margin-top:16px}
+#splash small{display:block;white-space:pre-line;text-align:right;font-size:15px;color:var(--ink2);margin-top:16px}
 @media print{#themer,#splash{display:none!important}}
 @media (prefers-reduced-motion:reduce){.tp-sw i{transition:none}}
