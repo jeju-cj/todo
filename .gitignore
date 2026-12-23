@@ -1,0 +1,21 @@
+# 할 일 데이터(개인·거래처)는 저장소에 올리지 않는다.
+data/
+exports/
+backups/
+*.data.json
+*export*.json
+*backup*.json
+tasks*.json
+*.csv
+*.tsv
+*.xlsx
+*.db
+*.sqlite*
+
+# 비밀값·로컬 설정
+.env
+.env.*
+*.key
+*.pem
+
+node_modules/
