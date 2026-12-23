@@ -714,7 +714,7 @@ export function createMemoUi(ctx) {
       if (!shared) toast('내용을 복사했습니다');
     } },
     { key: 'me-link', icon: 'link', label: '메모 연결', submenu: true, onclick: pickLink },
-    ed.exists && { key: 'me-hist', icon: 'doc', label: '이전 버전', submenu: true, onclick: pickVersion },
+    ed.exists && store.config().provider !== 'google' && { key: 'me-hist', icon: 'doc', label: '이전 버전', submenu: true, onclick: pickVersion },
     !canTemplate() && { key: 'me-tpl', icon: 'note', label: '템플릿 넣기', submenu: true, onclick: templateMenu },
     { key: 'me-del', icon: 'trash', label: '휴지통으로', red: true, onclick: remove },
   ].filter(Boolean));

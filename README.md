@@ -4,6 +4,11 @@
 데이터는 기기(브라우저)에 저장하고, 설정에서 GitHub 토큰을 넣으면 비공개 저장소의 `todos.json`과 합친다.
 토큰이 없으면 아무 데도 요청을 보내지 않는다.
 
+다른 사람은 '구글로 로그인'으로 본인 드라이브의 앱 전용 공간에 동기화한다(`google-auth.js`의
+`GOOGLE_ENABLED`가 켜져 있을 때). 로그인은 약 1시간 가며, 앱을 열 때 한 번 조용히 갱신한다.
+구글 연결에서는 메모 이전 버전, 구글 일정 보기, 채팅이 메모를 써 주는 기능을 쓸 수 없다.
+개인정보 안내는 `privacy.html`.
+
 ## 실행
 이 폴더(`app`)에서:
 
@@ -29,6 +34,7 @@
 | `src/core/` | 날짜, 반복 규칙, 항목 생성·완료·삭제, 보기 필터, 합치기, 메모, 첨부, 공휴일, 구글 일정, 한마디 |
 | `src/storage/store.js`, `blobs.js` | 기기 저장, 설정, 첨부 보관(IndexedDB) |
 | `src/sync/github.js`, `engine.js`, `extras.js` | GitHub API, 할 일 동기화, 메모·설정·일정·첨부 |
+| `src/sync/drive.js`, `remote.js`, `google-auth.js`, `connect.js` | 구글 드라이브 동기화와 로그인 |
 | `src/ui/` | 화면 |
 | `src/theme-boot.js` | 첫 그림 전에 테마 적용 |
 | `styles.css`, `index.html` | 모양, 진입 |

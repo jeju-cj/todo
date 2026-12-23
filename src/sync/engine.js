@@ -71,11 +71,13 @@ export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () =>
     running = (async () => {
       do {
         again = false;
+        const used = store.config().token;
         try {
           await once();
         } catch (error) {
           set(error instanceof SyncError ? error.kind : 'error', error instanceof SyncError ? error.message : '저장 못 함');
-          again = false;
+          // 같은 토큰으로는 곧바로 다시 하지 않는다. 그 사이 다시 연결했으면 이어서 한다.
+          if (store.config().token === used) again = false;
         }
       } while (again);
     })().finally(() => { running = null; });

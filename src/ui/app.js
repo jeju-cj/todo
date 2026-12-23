@@ -13,10 +13,12 @@ import { shouldReopen } from '../core/reopen.js';
 import { isRepeating, weekdayList } from '../core/recurrence.js';
 import { DEFAULT_PATH, isValidPath, isValidToken, START_VIEWS } from '../storage/store.js';
 import { pull } from '../sync/github.js';
+import { disconnectGoogle } from '../sync/connect.js';
 import { createAttachUi } from './attach.js';
 import { createBackStack } from './back.js';
 import { h, icon, replace } from './dom.js';
 import { createFiles, prepare } from './files.js';
+import { googleOn, signIn } from './google-link.js';
 import { clock, dayName, DAYS, dueLabel, longDate, monthDay, repeatText, stampText } from './format.js';
 import { createMemoUi } from './memo.js';
 import * as motion from './motion.js';
@@ -467,6 +469,7 @@ export function startApp({ store, sync, blobs, extras }) {
     const line = (name, text, label, onclick, bad) => h(`div.status${bad ? '.bad' : ''}`, { role: 'status' },
       name && icon(name), h('span', {}, text), label && h('button', { type: 'button', 'data-k': 'status', onclick }, label));
     if (!store.config().token) return line('off', '이 기기에만 저장 중', '연결', openSettings);
+    if (kind === 'auth' && store.config().provider === 'google') return line('warn', '구글 연결이 끊겼어요', '다시 연결', () => signIn(store), true);
     if (kind === 'auth') return line('warn', '토큰을 다시 입력해 주세요', '설정', openSettings, true);
     if (kind === 'offline' || !navigator.onLine) return line('off', '오프라인, 이 기기에만 저장됨');
     if (kind === 'error') return line('warn', '저장 못 함, 기기에는 남아 있어요', '다시 시도', () => sync.sync(), true);
@@ -1028,9 +1031,37 @@ export function startApp({ store, sync, blobs, extras }) {
       h('span', {}, '테마 변경'), dot, h('span.cap', {}, `${nameOf(THEMES, now.theme)}, ${nameOf(MODES, now.mode)}`), icon('next')));
   }
 
+  const unlink = guard(() => {
+    disconnectGoogle(store);
+    result('연결을 끊었어요. 이 기기의 내용은 그대로예요');
+    sync.sync();
+  });
+  function syncField(linked, lastSync) {
+    const s = ui.settings;
+    if (!linked) {
+      return field('동기화',
+        h('div.cap', {}, '폰과 PC에서 같은 내용을 쓰려면 연결해 주세요. 내 구글 드라이브에만 저장돼요.'),
+        h('button.btn.fill.wide', { type: 'button', 'data-k': 'gg-in', onclick: () => signIn(store) }, '구글로 로그인'),
+        s.result && h(`div.mt.res${s.result.bad ? '.bad' : ''}`, { role: 'status' }, s.result.text),
+        h('button.tbtn', { type: 'button', 'data-k': 'gg-token', 'aria-expanded': String(!!s.showToken), onclick: () => { s.showToken = !s.showToken; renderLayer(); } }, 'GitHub 토큰으로 연결 (직접 설정하는 분)'));
+    }
+    const expired = sync.status().kind === 'auth';
+    return field(expired ? '동기화, 구글 연결이 끊겼어요' : '동기화, 구글 연결됨',
+      h('div', {}, store.googleEmail()),
+      lastSync > 0 && h('div.mt', {}, `마지막 동기화 ${clock(lastSync)}`),
+      h('div.two', {},
+        h('button.btn.fill', { type: 'button', 'data-k': 'gg-sync', onclick: () => (expired ? signIn(store) : sync.sync()) }, expired ? '다시 연결' : '지금 동기화'),
+        h('button.btn', { type: 'button', 'data-k': 'gg-out', onclick: unlink }, '연결 끊기')),
+      h('div.mt', {}, '연결을 끊어도 이 기기의 내용은 남아요.'));
+  }
+
   function settings() {
     const s = ui.settings;
-    const saved = !!store.config().token;
+    const { provider } = store.config();
+    const saved = provider === 'github';
+    const linked = provider === 'google';
+    // 토큰 칸: 토큰을 쓰는 기기는 늘, 처음인 기기는 펼쳤을 때만, 구글 연결 중에는 숨긴다.
+    const showToken = !googleOn() || saved || (!linked && s.showToken);
     const input = (key, props) => h('input.in', {
       ...props, 'data-k': `s-${key}`, value: s[key], 'aria-label': props.label,
       autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
@@ -1048,24 +1079,26 @@ export function startApp({ store, sync, blobs, extras }) {
           h('div.f-row', {}, h(`button.sw${store.quoteOn() ? '.on' : ''}.first`, {
             type: 'button', role: 'switch', 'aria-checked': String(store.quoteOn()), 'data-k': 'set-quote', onclick: () => share({ quote: !store.quoteOn() }),
           }, h('span', {}, '오늘의 한마디'), h('i'))),
-          googleField(),
+          !linked && saved && googleField(),
+          !linked && !saved && !googleOn() && googleField(),
           clientField(),
-          field(saved ? 'GitHub 토큰, 저장됨' : 'GitHub 토큰',
+          googleOn() && !saved && syncField(linked, lastSync),
+          showToken && field(saved ? 'GitHub 토큰, 저장됨' : 'GitHub 토큰',
             input('token', { type: 'password', label: 'GitHub 토큰', placeholder: saved ? '새 토큰으로 바꿀 때만 입력' : '토큰 붙여넣기' }),
             h('div.two', {},
               h('button.btn.fill', { type: 'button', 'data-k': 's-save', onclick: saveToken }, '토큰 저장'),
               h('button.btn', { type: 'button', 'data-k': 's-check', onclick: checkConnection }, '연결 확인')),
             s.result && h(`div.mt.res${s.result.bad ? '.bad' : ''}`, { role: 'status' }, s.result.text),
             saved && lastSync > 0 && h('div.mt', {}, `마지막 동기화 ${clock(lastSync)}`)),
-          field('파일 경로', input('path', { type: 'text', label: '파일 경로' }), h('div.mt', {}, `시험할 때는 todos-test.json (메모는 ${companion('todos-test.json', 'memos')})`)),
+          showToken && field('파일 경로', input('path', { type: 'text', label: '파일 경로' }), h('div.mt', {}, `시험할 때는 todos-test.json (메모는 ${companion('todos-test.json', 'memos')})`)),
           field('기기 이름', input('device', { type: 'text', label: '기기 이름', placeholder: '폰, PC' })),
           h('div.pad', {}, h('button.btn.fill.wide', { type: 'button', 'data-k': 's-apply', onclick: saveSettings }, '설정 저장')),
           backupField(),
-          h('div.help', {}, h('b', {}, '토큰 발급 방법'),
+          showToken && h('div.help', {}, h('b', {}, '토큰 발급 방법'),
             h('ol', {}, ['GitHub → Settings → Developer settings', 'Fine-grained tokens → Generate', 'Resource owner: jeju-cj',
               'Only select repositories: todo-data', 'Contents: Read and write'].map((x) => h('li', {}, x))),
             '토큰은 이 기기에만 저장됩니다. 채팅이나 파일로 보내지 마세요.'),
-          h('button.del', { type: 'button', 'data-k': 's-clear', disabled: !saved, onclick: clearToken }, '토큰 지우기'))));
+          showToken && h('button.del', { type: 'button', 'data-k': 's-clear', disabled: !saved, onclick: clearToken }, '토큰 지우기'))));
   }
 
   function renderLayer() {

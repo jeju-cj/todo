@@ -268,3 +268,25 @@ test('조용한 갱신은 만료됐고 온라인이며 1시간 안에 시도하�
   assert.equal(shouldRenew(g, { ...base, lastTried: NOW - 3599999 }), false);
   assert.equal(shouldRenew(g, { ...base, lastTried: NOW - 3600000 }), true);
 });
+
+test('만료 토큰으로 돌던 동기화가 실패해도, 그 사이 다시 연결했으면 이어서 올린다', async () => {
+  const g = fakeDrive();
+  const d = device(g);
+  d.add('하나');
+  let running;
+  g.hooks.push(async () => {
+    d.store.setGoogle({ ...d.store.google(), token: 'fresh' });
+    running = d.sync.sync();
+    g.fail = { status: 401, body: {} };
+  });
+  g.hooks.push(() => {}); // 첫 요청의 응답은 401
+  const realFetch = g.fetch;
+  let n = 0;
+  const fetchFn = async (...a) => { const res = await realFetch(...a); if ((n += 1) === 1) g.fail = null; return res; };
+  const sync = createSync({ store: d.store, fetchFn, delay: 5 });
+  d.sync = sync;
+  await sync.sync();
+  await running;
+  assert.equal(sync.status().kind, 'ok', sync.status().message);
+  assert.equal(g.named('todos.json').length, 1);
+});
