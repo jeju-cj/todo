@@ -29,3 +29,71 @@ test('돌아온 주소: state가 맞을 때만 받아들인다', () => {
     assert.equal(readReturn(h, saved, NOW), null, `${h} / ${saved}`);
   }
 });
+
+const { accountEmail, download, pull, push, removeFile, upload } = await import('../src/sync/drive.js');
+const { encodeBase64 } = await import('../src/sync/github.js');
+const { fakeDrive } = await import('./fake-drive.js');
+const T = 'fake-google-token';
+const doc = (items) => ({ schema: 1, updatedAt: 1, items });
+const get = (g, extra) => pull(g.fetch, { token: T, path: 'todos.json', ...extra });
+const put = (g, d, sha) => push(g.fetch, { token: T, path: 'todos.json', doc: d, sha });
+
+test('드라이브: 없으면 missing, 만들고 다시 읽기, 그대로면 내려받지 않는다', async () => {
+  const g = fakeDrive();
+  assert.deepEqual(await get(g), { type: 'missing' });
+  const made = await put(g, doc([{ id: 'a', title: '거래처 A 😀' }]), null);
+  assert.equal(made.type, 'ok');
+  const res = await get(g);
+  assert.equal(res.doc.items[0].title, '거래처 A 😀');
+  assert.equal(res.sha, made.sha);
+  g.calls.length = 0;
+  assert.deepEqual(await get(g, { etag: res.etag }), { type: 'unchanged' });
+  assert.ok(!g.calls.some((c) => c.url.includes('alt=media')));
+  assert.ok(g.calls.every((c) => c.url.startsWith('https://www.googleapis.com/')));
+});
+
+test('드라이브: 내가 읽은 뒤 바뀌었으면 덮지 않는다', async () => {
+  const g = fakeDrive();
+  const first = await put(g, doc([]), null);
+  const second = await put(g, doc([{ id: 'b' }]), first.sha);
+  assert.equal(second.type, 'ok');
+  assert.deepEqual(await put(g, doc([]), first.sha), { type: 'conflict' });
+  assert.deepEqual(await put(g, doc([]), null), { type: 'conflict' }, '그 사이 다른 기기가 만들었다');
+  assert.equal((await get(g)).doc.items.length, 1);
+});
+
+test('드라이브: 같은 이름이 둘이면 먼저 만든 것을 쓴다', async () => {
+  const g = fakeDrive();
+  g.add('todos.json', JSON.stringify(doc([{ id: 'old' }])));
+  g.add('todos.json', JSON.stringify(doc([{ id: 'new' }])));
+  assert.equal((await get(g)).doc.items[0].id, 'old');
+});
+
+test('드라이브: 첨부 올리기·받기·지우기, 계정 확인', async () => {
+  const g = fakeDrive();
+  await upload(g.fetch, { token: T, path: 'files/x.png', base64: encodeBase64('그림') });
+  await upload(g.fetch, { token: T, path: 'files/x.png', base64: encodeBase64('그림') });
+  assert.equal(g.named('files/x.png').length, 1, '이미 있으면 다시 만들지 않는다');
+  assert.equal(await (await download(g.fetch, { token: T, path: 'files/x.png' })).text(), '그림');
+  await removeFile(g.fetch, { token: T, path: 'files/x.png' });
+  await removeFile(g.fetch, { token: T, path: 'files/x.png' });
+  assert.equal(g.named('files/x.png').length, 0);
+  assert.equal(await accountEmail(g.fetch, T), 'user@example.com');
+});
+
+test('드라이브 오류: 종류별 문구, 토큰은 담지 않고, 못 읽는 파일은 덮지 않는다', async () => {
+  const cases = [[401, {}, 'auth', /구글에 다시 연결/], [403, { error: { errors: [{ reason: 'storageQuotaExceeded' }] } }, 'error', /용량이 가득/], [500, {}, 'error', /구글 드라이브 오류 \(500\)/]];
+  for (const [status, body, kind, message] of cases) {
+    const g = fakeDrive();
+    g.fail = { status, body };
+    await assert.rejects(get(g), (e) => e.kind === kind && message.test(e.message) && !e.message.includes(T));
+  }
+  const off = fakeDrive();
+  off.offline = true;
+  await assert.rejects(get(off), (e) => e.kind === 'offline');
+  for (const text of ['{oops', JSON.stringify({ schema: 9, items: [] }), JSON.stringify({ schema: 1 })]) {
+    const g = fakeDrive();
+    g.add('todos.json', text);
+    await assert.rejects(get(g), /덮어쓰지 않았습니다/);
+  }
+});

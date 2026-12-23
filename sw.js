@@ -10,7 +10,7 @@ const SHELL = [
   './src/ui/app.js', './src/ui/dom.js', './src/ui/format.js', './src/ui/memo.js', './src/ui/attach.js', './src/ui/files.js',
   './src/core/attach.js', './src/core/companion.js', './src/core/gcal.js', './src/core/holidays.js', './src/core/memos.js', './src/core/backup.js',
   './src/storage/blobs.js', './src/sync/extras.js',
-  './src/sync/google-auth.js', './src/core/quotes.js', './src/core/history.js', './src/ui/print.js',
+  './src/sync/google-auth.js', './src/sync/drive.js', './src/core/quotes.js', './src/core/history.js', './src/ui/print.js',
   './src/core/expand.js', './src/core/reopen.js', './src/ui/weekbox.js',
   './src/ui/back.js', './src/ui/motion.js',
   './src/theme-boot.js', './src/core/splash.js', './src/ui/splash.js', './src/ui/themepicker.js',
