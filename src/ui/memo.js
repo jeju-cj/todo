@@ -8,6 +8,7 @@ import {
   serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, wipeMemo,
 } from '../core/memos.js';
 import { localDate } from '../core/dates.js';
+import { createUndo } from '../core/history.js';
 import { stampAfter } from '../core/items.js';
 import { h, icon, replace } from './dom.js';
 import { longDate, monthDay, shortDate } from './format.js';
@@ -35,6 +36,45 @@ export function createMemoUi(ctx) {
   const value = () => valueOf(ed);
   const record = () => (ed ? store.getMemo(ed.id) : null);
   const draftOf = (m) => ({ title: m.title ?? '', lines: parseBody(m.body), date: m.date ?? null, client: m.client ?? '' });
+
+  /* ---------- 되돌리기 ---------- */
+  const snap = () => ({ title: ed.draft.title, lines: ed.draft.lines });
+  function paintUndo() {
+    const set = (key, on) => { const b = $('editor').querySelector(`[data-k="${key}"]`); if (b) b.disabled = !on; };
+    set('mt-undo', ed?.undo.canUndo());
+    set('mt-redo', ed?.undo.canRedo());
+  }
+  // 조합 중(한글)이면 글자를 먼저 확정하고, 커서가 있던 자리를 돌려준다.
+  function settle() {
+    const el = document.activeElement;
+    const typing = $('editor').contains(el) && el.tagName === 'TEXTAREA';
+    const at = typing ? { key: el.dataset.k, caret: el.selectionStart } : null;
+    if (typing && ctx.composing()) el.blur();
+    return at;
+  }
+  function step(dir) {
+    if (!ed) return;
+    const at = settle();
+    const state = ed.undo[dir]();
+    if (!state) return;
+    Object.assign(ed.draft, state);
+    dirty();
+    renderEditor();
+    if (!at) return;
+    const el = $('editor').querySelector(`[data-k="${at.key}"]`) ?? lineInput(lines().length - 1);
+    if (!el) return;
+    el.focus();
+    const caret = Math.min(at.caret, el.value.length);
+    el.setSelectionRange(caret, caret);
+  }
+  function onShortcut(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const dir = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null;
+    if (!dir) return;
+    e.preventDefault();
+    if (!e.isComposing) step(dir);
+  }
 
   /* ---------- 저장 ---------- */
   function persist(force = false) {
@@ -69,11 +109,16 @@ export function createMemoUi(ctx) {
     }
   }
   const canTemplate = () => isBlankBody(ed.draft.lines) && !liveAttachments(record()).length;
-  function changed() {
+  function changed(key = null) {
+    ed.undo.record(snap(), { key });
+    dirty();
+  }
+  function dirty() {
     ed.dirty = true;
     const tpl = $('editor').querySelector('.tpl');
     if (tpl) tpl.hidden = !canTemplate();
     paintStatus();
+    paintUndo();
     clearTimeout(timer);
     timer = setTimeout(persist, SAVE_MS);
   }
@@ -100,7 +145,8 @@ export function createMemoUi(ctx) {
     if (!memo || memo.deleted) return;
     if (ed?.id !== id) {
       close(false);
-      ed = { id, exists: true, created: false, draft: draftOf(memo), patch: {}, base: memo, dirty: false, messages: [] };
+      const draft = draftOf(memo);
+      ed = { id, exists: true, created: false, draft, patch: {}, base: memo, dirty: false, messages: [], undo: createUndo(draft) };
     }
     ctx.render();
   }
@@ -110,6 +156,7 @@ export function createMemoUi(ctx) {
       id: newMemoId(), exists: false, created: true, dirty: false, messages: [], base: null, patch: {},
       draft: { title: '', lines: parseBody(''), date: preset.date ?? null, client: preset.client ?? '' },
     };
+    ed.undo = createUndo(ed.draft);
     ctx.render();
     $('editor').querySelector('.ed-title')?.focus({ preventScroll: true }); // 밀려 들어오는 중에 화면이 따라 움직이지 않게
   }
@@ -197,6 +244,7 @@ export function createMemoUi(ctx) {
       const { kind, nextContact, ...draft } = d;
       ed.draft = draft;
       for (const k of PATCHED) if (d[k] !== now[k]) ed.patch[k] = d[k];
+      ed.undo.reset(snap()); // 할 일 표시·되살린 줄은 ↶ 대상이 아니다
       ed.dirty = true;
       persist();
       return;
@@ -238,6 +286,7 @@ export function createMemoUi(ctx) {
     lines().splice(i, 1);
     if (!lines().length) lines().push({ type: 'text', done: false, text: '' });
     const drop = own && !lines().some((l) => l.id === line.id);
+    ed.undo.reset(snap()); // 사진은 첨부와 묶여 있어 알림의 '되돌리기'를 쓴다
     ed.dirty = true;
     persist();
     if (drop) setGone(id, line.id, true);
@@ -290,6 +339,7 @@ export function createMemoUi(ctx) {
           const found = at ? live.draft.lines.indexOf(at.ref) : -1;
           const put = insertPhotos(live.draft.lines, at && { line: found < 0 ? at.line : found, caret: at.caret }, ids);
           live.draft.lines = put.lines;
+          live.undo.reset({ title: live.draft.title, lines: put.lines });
           focus = put.focus;
         }
         if (added.length) {
@@ -391,7 +441,7 @@ export function createMemoUi(ctx) {
       line.text = el.value;
       if (!el.value.trim()) delete line.task; // 내용을 다 지우면 보낸 표시도 없앤다
       fit(el);
-      changed();
+      changed(String(i));
       return paintUnder();
     }
     // 줄바꿈(엔터, 붙여넣기)은 줄을 나눈다.
@@ -641,7 +691,7 @@ export function createMemoUi(ctx) {
       persist();
       ctx.render();
     };
-    return h('div.ed', {},
+    return h('div.ed', { onkeydown: onShortcut },
       h('div.edtop', {},
         h('button.back', { type: 'button', 'data-k': 'm-back', onclick: () => close() }, icon('prev'), '메모'),
         h(`button.ed-status${ed.failed ? '.late' : ''}`, { type: 'button', role: 'status', onclick: () => ed.failed && persist(true) }, statusText()),
@@ -651,7 +701,7 @@ export function createMemoUi(ctx) {
       h('div.edbody', {},
         h('textarea.ed-title', {
           rows: '1', 'data-k': 'm-title', 'aria-label': '제목', placeholder: '제목', value: d.title,
-          oninput: (e) => { d.title = e.target.value.replace(/\n/g, ''); if (e.target.value !== d.title) { e.target.value = d.title; focusLine(0, 0); } fit(e.target); changed(); },
+          oninput: (e) => { d.title = e.target.value.replace(/\n/g, ''); if (e.target.value !== d.title) { e.target.value = d.title; focusLine(0, 0); } fit(e.target); changed('title'); },
         }),
         h('div.meta', {},
           h('button', { type: 'button', 'data-k': 'm-date', onclick: pickDate }, icon('cal'), d.date ? longDate(d.date) : '날짜 없음'),
@@ -665,6 +715,9 @@ export function createMemoUi(ctx) {
         // 도구줄의 첨부 메뉴가 누를 파일 입력칸
         h('div.hidden-pickers', { hidden: true }, attach.area({ list: [], label: false, onAdd: addFiles, pc: ctx.desktop.matches })),
         linked.length > 0 && h('div.linked', {}, h('label', {}, '이 메모에서 만든 할 일'), h('div', {}, openFirst(linked).map((t) => ctx.row(t, { date: true, client: false }))))),
+      h('div.tool.sub', {},
+        tool('mt-undo', 'undo', '되돌리기', () => step('undo')),
+        tool('mt-redo', 'redo', '다시', () => step('redo'))),
       h('div.tool', {},
         tool('mt-head', 'head', '소제목', () => toggleType('head'), short('소제목')),
         tool('mt-check', 'list', '체크', () => toggleType('check'), short('체크')),
@@ -680,7 +733,10 @@ export function createMemoUi(ctx) {
     const memo = record();
     if (ed && ed.exists && (!memo || memo.deleted)) ed = null;
     // 동기화로 바뀐 내용은 고치는 중이 아닐 때 다시 읽는다.
-    if (ed && memo && !ed.dirty && ed.base?.updatedAt !== memo.updatedAt) Object.assign(ed, { draft: draftOf(memo), base: memo });
+    if (ed && memo && !ed.dirty && ed.base?.updatedAt !== memo.updatedAt) {
+      Object.assign(ed, { draft: draftOf(memo), base: memo });
+      ed.undo.reset(snap());
+    }
     const was = root.classList.contains('on');
     if (was && !ed) leaveEditor(root);
     root.classList.toggle('on', !!ed);
@@ -691,6 +747,7 @@ export function createMemoUi(ctx) {
     if (!body) return;
     root.querySelectorAll('textarea').forEach(fit);
     body.scrollTop = top;
+    paintUndo();
     if (!was) enterEditor(root);
   }
 

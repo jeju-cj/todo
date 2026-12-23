@@ -378,6 +378,9 @@ textarea.in.tall{height:160px}
 @media (max-width:459px){.tool{gap:0;padding:6px 8px}.tool .lb{display:none}}
 @media (min-width:1100px){.tool .lb{display:none}}
 .tool .make{gap:3px;padding:0 10px}
+.tool.sub{padding-top:2px;padding-bottom:2px}
+.tool.sub button{min-width:48px}
+.tool button:disabled{opacity:.3}
 .tool .make svg.i{width:16px;height:16px}
 @media (max-width:359px){.tool{padding:6px 4px}.tool .make{padding:0}.tool .mk-t{display:none}}
 /* 메모 2단계: 종류, 글머리표, 주소, 다음 연락일, 휴지통, 확인 창 */
