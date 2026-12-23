@@ -323,8 +323,8 @@ textarea.in.tall{height:160px}
 }
 
 /* 오늘의 한마디 */
-.quote{margin-top:auto;padding:20px 72px 0 26px;border-top:1px solid var(--line);font-size:15px;line-height:1.6;color:var(--ink2);max-width:580px}
-.quote small{display:block;font-size:13px}
+.quote{margin:auto auto 0;width:fit-content;max-width:min(580px,calc(100% - 48px));padding-top:20px;text-align:center;font-size:15px;font-weight:700;line-height:1.6;color:var(--ink2)}
+.quote small{display:block;font-size:13px;font-weight:400;text-align:right}
 .quote{word-break:keep-all}
 #app.today #main{display:flex;flex-direction:column;padding-bottom:calc(var(--tabs) + 88px)}
 #app.today #main>*{flex:none}
