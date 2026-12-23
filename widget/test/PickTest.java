@@ -5,6 +5,10 @@ import java.util.List;
 public class PickTest {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
+    static Pick.Measure atSize(final Pick.Sized m, final int size) {
+        return new Pick.Measure() { public float width(String s) { return m.width(s, size); } };
+    }
+
     public static void main(String[] args) {
         // args: "년 월 일 앱이고른순번 눌렀을때순번" 여러 개, 첫 값은 문구 수
         int size = Integer.parseInt(args[0]);
@@ -23,6 +27,13 @@ public class PickTest {
         check(Pick.wrap(ad, 22, chars).equals("아무것도 더하지 않는다.\n아무것도 빼지 않는다."), "문장 끝에서");
         check(Pick.wrap("하나 둘 셋 넷 다섯 여섯", 13, chars).equals("하나 둘 셋\n넷 다섯 여섯"), "고르게");
         check(Pick.wrap("가 나. 다라마바 사아 자차", 14, chars).split("\n").length == 2, "줄 수는 늘리지 않음");
+
+        // 말이 끊기는 자리에서: 꾸미는 말과 꾸밈받는 말은 붙여 둔다
+        check(Pick.wrap("미룬 일 하나를 끝낸 날은 저녁이 더 맛있어요.", 16, chars).equals("미룬 일 하나를 끝낸 날은\n저녁이 더 맛있어요."), "끝낸/날은을 안 끊음");
+        check(Pick.grade("끝낸", "날은") == 3 && Pick.grade("날은", "저녁이") == 1 && Pick.grade("않는다.", "아무") == 0, "자리 점수");
+        check(Pick.grade("할", "수") == 3 && Pick.grade("접어", "두기") == 3 && Pick.grade("나를", "위한") == 1, "붙여야 하는 말");
+        check(Pick.grade("남은", "건") == 3 && Pick.grade("몇", "시간이나") == 3, "건·몇도 붙임");
+        check(Pick.grade("오늘", "하루") == 2, "ㄹ받침 명사는 꾸미는 말이 아님");
 
         // 글자 폭 = 글자 수 x 크기, 줄 높이 = 크기
         Pick.Sized sized = new Pick.Sized() { public float width(String s, int px) { return s.length() * px; } };
@@ -44,6 +55,12 @@ public class PickTest {
         check(list != null && list.size() == 60, "목록 읽기");
         check(Pick.parse("<!DOCTYPE html>\n<p>오류</p>") == null, "엉뚱한 응답은 버림");
         check(Pick.parse("") == null, "빈 응답은 버림");
+        // 좋은 자리에서 끊기 위해서라면 글자를 조금(15% 안에서) 줄인다
+        Pick.Sized px = new Pick.Sized() { public float width(String s, int size) { return s.length() * size; } };
+        String later = "지난주에 미룬 일 하나를 끝낸 날은 저녁이 더 맛있어요.";
+        // 가장 큰 18에서는 '끝낸 / 날은'뿐이고, 17이면 조사 뒤에서 끊을 수 있다
+        int picked = Pick.fit(later, 300, 40, 1f, 5, 100, px);
+        check(picked == 17 && Pick.wrap(later, 300, atSize(px, picked)).startsWith("지난주에 미룬 일 하나를\n"), "조금 줄여서 " + picked);
         System.out.println("PickTest OK " + (args.length - 1) + " dates");
     }
 }

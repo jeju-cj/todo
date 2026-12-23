@@ -40,6 +40,30 @@ public final class Pick {
         return x;
     }
 
+    // 줄바꿈 규칙. 새 낱말은 아래 목록에 더하면 된다.
+    private static final double[] PENALTY = {0, 0.1, 0.25, 1.5}; // grade 0~3
+    // 뒤에 오는 말을 꾸며서 줄 끝에 두면 어색한 말
+    private static final String MODIFIERS = " 더 안 못 잘 한 두 세 네 그 이 저 내 제 또 꼭 딱 좀 작은 좋은 같은 많은 적은 높은 깊은 맑은 흐린 짧은 쉬운 몇 첫 새 ";
+    // ㄴ·ㄹ 받침이지만 꾸미는 말이 아닌 것
+    private static final String NOUNS = " 오늘 내일 일 길 말 물 불 눈 문 달 날 글 칸 손 산 하늘 계절 겨울 가을 퇴근 시간 순간 당신 마당 ";
+    // 앞말에 붙어야 해서 줄 처음에 두면 어색한 말
+    private static final String LEANING = " 수 수도 수는 것 것도 것은 거예요 것까지가 만큼 만큼만 때 때에 줄 뿐 데 두기 주기 보기 놓기 있어요 않아요 않는다 않아도 않으면 건 게 걸 거 중 ";
+    private static final String[] NATURAL = {"은", "는", "이", "가", "을", "를", "면", "고", "서", "도", "에", "며", "만", "엔", "게", "까", "지", "럼", "터", "요", "다"};
+
+    // before 뒤에서 줄을 바꿀 때: 0 문장부호, 1 조사·어미, 2 보통, 3 붙여야 하는 자리
+    public static int grade(String before, String after) {
+        char last = before.charAt(before.length() - 1);
+        if (".!?,".indexOf(last) >= 0) return 0;
+        if (MODIFIERS.contains(" " + before + " ") || LEANING.contains(" " + after.replaceAll("[.!?,]", "") + " ") || last == '의') return 3;
+        if (NOUNS.contains(" " + before + " ")) return 2;
+        for (String end : NATURAL) if (before.endsWith(end)) return 1;
+        if (last >= '가' && last <= '힣') {
+            int coda = (last - '가') % 28;
+            if (coda == 4 || coda == 8) return 3; // ㄴ·ㄹ 받침: 끝낸, 미룬, 할
+        }
+        return 2;
+    }
+
     // 줄 수는 가장 적게 두고, 그 안에서 문장 끝에서 나누거나 줄 길이를 고르게 한다
     public static String wrap(String text, float max, Measure m) {
         String packed = pack(text, max, m);
@@ -61,8 +85,8 @@ public final class Pick {
                     if (width > max) break;
                     if (best[k - 1][j] == Double.MAX_VALUE) continue;
                     double cost = (max - width) * (max - width) + best[k - 1][j];
-                    // 문장 중간에서 끊으면 불리하게
-                    if (j < n && ".!?,".indexOf(line.charAt(line.length() - 1)) < 0) cost += max * max / 4.0;
+                    // 말이 안 끊기는 자리일수록 불리하게
+                    if (j < n) cost += max * max * PENALTY[grade(words[j - 1], words[j])];
                     if (cost < best[k][i]) {
                         best[k][i] = cost;
                         cut[k][i] = j;
@@ -101,7 +125,33 @@ public final class Pick {
     }
 
     // 낱말을 쪼개지 않고 width x height 안에 들어가는 가장 큰 글자 크기. 없으면 min.
-    public static int fit(String text, float width, float height, float lineHeight, int min, int max, final Sized m) {
+    // 낱말을 안 쪼개는 가장 큰 크기. 말이 끊기는 자리가 나아지면 15%까지 줄인다.
+    public static int fit(String text, float width, float height, float lineHeight, int min, int max, Sized m) {
+        int largest = largest(text, width, height, lineHeight, min, max, m);
+        int best = largest;
+        int worst = worstBreak(text, width, largest, m);
+        for (int px = largest - 1; px >= min && px * 100 >= largest * 85 && worst > 1; px--) {
+            int here = worstBreak(text, width, px, m);
+            if (here < worst) {
+                best = px;
+                worst = here;
+            }
+        }
+        return best;
+    }
+
+    private static int worstBreak(String text, float width, final int px, final Sized m) {
+        String[] lines = wrap(text, width, new Measure() {
+            public float width(String s) { return m.width(s, px); }
+        }).split("\n");
+        int worst = 0;
+        for (int i = 0; i + 1 < lines.length; i++) {
+            worst = Math.max(worst, grade(lines[i].substring(lines[i].lastIndexOf(' ') + 1), lines[i + 1].split(" ")[0]));
+        }
+        return worst;
+    }
+
+    private static int largest(String text, float width, float height, float lineHeight, int min, int max, final Sized m) {
         int low = min;
         int high = max;
         while (low < high) {
