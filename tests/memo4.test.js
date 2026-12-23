@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createUndo, pickVersions } from '../src/core/history.js';
+import { changeSpot, createUndo, pickVersions } from '../src/core/history.js';
 import { fileAt, listCommits } from '../src/sync/github.js';
 import { isEmptyMemo, linkable, linkedMemos, linksOfMemo, moveLine, parseBody, serializeBody, unlinkPatches } from '../src/core/memos.js';
 import { planImport } from '../src/core/backup.js';
@@ -105,4 +105,16 @@ test('특정 시점 파일: 없거나 깨졌으면 null, 권한 오류는 던진
   assert.equal(await get(reply(404)), null);
   assert.equal(await get({ status: 200, json: async () => { throw new SyntaxError(); } }), null);
   await assert.rejects(get(reply(401)), (e) => e.kind === 'auth');
+});
+
+const st = (body, title = '') => ({ title, lines: parseBody(body) });
+
+test('되돌린 뒤 커서는 고쳤던 자리로', () => {
+  const spot = (from, to) => changeSpot(st(from), st(to));
+  assert.deepEqual(spot('aXYbcd', 'abcd'), { line: 0, caret: 1 }, '줄 가운데 입력');
+  assert.deepEqual(spot('oneXY\n\ntwo', 'oneXY\ntwo'), { line: 0, caret: 5 }, '줄 끝 엔터');
+  assert.deepEqual(spot('one\ntwo', 'onetwo'), { line: 0, caret: 3 }, '줄 나누기');
+  assert.deepEqual(spot('onetwo', 'one\ntwo'), { line: 1, caret: 0 }, '줄 합치기');
+  assert.deepEqual(changeSpot(st('가', '제목X'), st('가', '제목')), { line: 'title', caret: 2 });
+  assert.equal(spot('가', '가'), null);
 });

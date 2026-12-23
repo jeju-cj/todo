@@ -8,7 +8,7 @@ import {
   serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, unlinkPatches, wipeMemo,
 } from '../core/memos.js';
 import { localDate } from '../core/dates.js';
-import { createUndo, pickVersions } from '../core/history.js';
+import { changeSpot, createUndo, pickVersions } from '../core/history.js';
 import { companion } from '../core/companion.js';
 import { fileAt, listCommits } from '../sync/github.js';
 import { stampAfter } from '../core/items.js';
@@ -44,7 +44,7 @@ export function createMemoUi(ctx) {
   function paintMove() {
     for (const [key, dir] of [['mt-up', -1], ['mt-down', 1]]) {
       const b = $('editor').querySelector(`[data-k="${key}"]`);
-      if (b) b.disabled = !(ed && ed.line !== undefined && moveLine(ed.draft.lines, ed.line, dir));
+      if (b) b.disabled = !(ed && !ed.onTitle && ed.line !== undefined && moveLine(ed.draft.lines, ed.line, dir));
     }
   }
   function move(dir) {
@@ -76,23 +76,25 @@ export function createMemoUi(ctx) {
     const at = settle();
     const state = ed.undo[dir]();
     if (!state) return;
+    const spot = changeSpot(snap(), state);
     Object.assign(ed.draft, state);
     dirty();
     renderEditor();
     if (!at) return;
-    const el = $('editor').querySelector(`[data-k="${at.key}"]`) ?? lineInput(lines().length - 1);
+    const key = !spot ? at.key : spot.line === 'title' ? 'm-title' : `ln-${spot.line}`;
+    const el = $('editor').querySelector(`[data-k="${key}"]`) ?? lineInput(lines().length - 1);
     if (!el) return;
     el.focus();
-    const caret = Math.min(at.caret, el.value.length);
+    const caret = Math.min(spot?.caret ?? at.caret, el.value.length);
     el.setSelectionRange(caret, caret);
   }
   function onShortcut(e) {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const key = e.key.toLowerCase();
-    const dir = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null;
+    const dir = key === 'z' || e.code === 'KeyZ' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' || e.code === 'KeyY' ? 'redo' : null;
     if (!dir) return;
     e.preventDefault();
-    if (!e.isComposing) step(dir);
+    step(dir);
   }
 
   /* ---------- 저장 ---------- */
@@ -504,7 +506,7 @@ export function createMemoUi(ctx) {
         const found = pickVersions(snapshots, value());
         replace(box, found.map((v, k) => h('button', { type: 'button', 'data-k': `vr-${k}`, onclick: () => showVersion(v) },
           h('span', {}, when(v.at)), h('small', {}, `${lineCount(v.body)}줄`))),
-        !found.length && h('p', {}, '이전 버전이 없어요'),
+        !found.length && h('p', {}, commits.length === 20 ? '최근 기록에는 없어요' : '이전 버전이 없어요'),
         commits.length === 20 && h('button', { type: 'button', 'data-k': 'vr-more', onclick: load }, '더 보기'));
       } catch (error) {
         if (!stale()) replace(box, h('p', {}, error.message));
@@ -827,7 +829,7 @@ export function createMemoUi(ctx) {
       h('textarea', {
         rows: '1', 'data-k': `ln-${i}`, 'aria-label': line.type === 'head' ? '소제목' : '내용', value: line.text,
         placeholder: d.lines.length === 1 && line.type === 'text' ? '내용을 적으세요' : hint(i),
-        onfocus: () => { if (ed) { ed.line = at(); paintMove(); } },
+        onfocus: () => { if (ed) { ed.line = at(); ed.onTitle = false; paintMove(); } },
         onblur: (e) => { if (ed) ed.caret = e.target.selectionStart; },
         oninput: (e) => { if (ed && at() >= 0) onLineInput(at(), e.target); },
         onkeydown: (e) => { if (ed && at() >= 0) onLineKey(at(), e); },
@@ -863,6 +865,7 @@ export function createMemoUi(ctx) {
       h('div.edbody', {},
         h('textarea.ed-title', {
           rows: '1', 'data-k': 'm-title', 'aria-label': '제목', placeholder: '제목', value: d.title,
+          onfocus: () => { if (ed) { ed.onTitle = true; paintMove(); } },
           oninput: (e) => { d.title = e.target.value.replace(/\n/g, ''); if (e.target.value !== d.title) { e.target.value = d.title; focusLine(0, 0); } fit(e.target); changed('title'); },
         }),
         h('div.meta', {},
@@ -906,7 +909,10 @@ export function createMemoUi(ctx) {
     const was = root.classList.contains('on');
     if (was && !ed) leaveEditor(root);
     root.classList.toggle('on', !!ed);
-    const top = root.querySelector('.edbody')?.scrollTop ?? 0;
+    // 같은 메모를 같은 화면으로 다시 그릴 때만 스크롤 위치를 지킨다.
+    const shown = ed ? `${ed.id}:${ed.view ? 'v' : 'e'}` : '';
+    const top = root.dataset.shown === shown ? root.querySelector('.edbody')?.scrollTop ?? 0 : 0;
+    root.dataset.shown = shown;
     if (ed) replace(root, ed.view ? versionScreen() : editor());
     else replace(root, ui.view === '메모' && ctx.wide.matches && h('div.empty.small', {}, '메모를 고르면 여기에서 고칠 수 있습니다'));
     const body = root.querySelector('.edbody');
