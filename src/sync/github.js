@@ -16,12 +16,12 @@ export function decodeBase64(b64) {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
 
-async function request(fetchFn, url, { token, headers, ...init }) {
+async function request(fetchFn, url, { token, headers, timeout = 20000, ...init }) {
   try {
     return await fetchFn(url, {
       ...init,
       cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(timeout),
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
@@ -40,7 +40,7 @@ function fail(status) {
   return new SyncError('error', `GitHub 오류 (${status})`);
 }
 
-export async function pull(fetchFn, { token, path, etag }) {
+export async function pull(fetchFn, { token, path, etag, list = 'items' }) {
   const res = await request(fetchFn, REPO_URL + path, { token, headers: etag ? { 'If-None-Match': etag } : {} });
   if (res.status === 304) return { type: 'unchanged' };
   if (res.status === 404) {
@@ -53,12 +53,14 @@ export async function pull(fetchFn, { token, path, etag }) {
   let body, doc;
   try {
     body = await res.json();
-    if (body.encoding !== 'base64') throw new Error();
-    doc = JSON.parse(decodeBase64(body.content));
+    // 1MB를 넘는 파일은 내용이 비어 오므로 raw 형식으로 다시 받는다.
+    if (body.encoding === 'none') doc = JSON.parse(await (await download(fetchFn, { token, path })).text());
+    else if (body.encoding === 'base64') doc = JSON.parse(decodeBase64(body.content));
+    else throw new Error();
   } catch {
     throw new SyncError('error', '원격 파일을 읽을 수 없어 덮어쓰지 않았습니다');
   }
-  if (doc?.schema !== 1 || !Array.isArray(doc.items) || !doc.items.every((t) => t && typeof t === 'object')) {
+  if (doc?.schema !== 1 || (list && (!Array.isArray(doc[list]) || !doc[list].every((t) => t && typeof t === 'object')))) {
     throw new SyncError('error', '원격 파일 형식이 달라 덮어쓰지 않았습니다');
   }
   return { type: 'ok', doc, sha: body.sha, etag: res.headers.get('etag') };
@@ -74,4 +76,35 @@ export async function push(fetchFn, { token, path, doc, sha, message }) {
   if (res.status === 409 || res.status === 422) return { type: 'conflict' };
   if (res.status !== 200 && res.status !== 201) throw fail(res.status);
   return { type: 'ok', sha: (await res.json()).content.sha };
+}
+
+// 첨부 파일
+export async function download(fetchFn, { token, path }) {
+  const res = await request(fetchFn, REPO_URL + path, { token, headers: { Accept: 'application/vnd.github.raw+json' }, timeout: 120000 });
+  if (res.status !== 200) throw fail(res.status);
+  return res;
+}
+export async function upload(fetchFn, { token, path, base64, message }) {
+  const res = await request(fetchFn, REPO_URL + path, {
+    token,
+    method: 'PUT',
+    timeout: 120000,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, content: base64 }),
+  });
+  if (res.status === 422) return; // 이미 올라가 있다(첨부 파일은 바뀌지 않는다)
+  if (res.status !== 200 && res.status !== 201) throw fail(res.status);
+}
+export async function removeFile(fetchFn, { token, path, message }) {
+  const found = await request(fetchFn, REPO_URL + path, { token });
+  if (found.status === 404) return;
+  if (found.status !== 200) throw fail(found.status);
+  const { sha } = await found.json();
+  const res = await request(fetchFn, REPO_URL + path, {
+    token,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, sha }),
+  });
+  if (res.status !== 200 && res.status !== 404) throw fail(res.status);
 }

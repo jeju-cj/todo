@@ -1,11 +1,15 @@
+import { createBlobs } from './storage/blobs.js';
 import { createStore } from './storage/store.js';
 import { createSync } from './sync/engine.js';
+import { createExtras } from './sync/extras.js';
 import { startApp } from './ui/app.js';
 
 let app;
 const store = createStore(localStorage);
-const sync = createSync({ store, onChange: () => app?.refresh() });
-app = startApp({ store, sync });
+const blobs = createBlobs();
+const extras = createExtras({ store, blobs, onChange: () => app?.refresh() });
+const sync = createSync({ store, extras, onChange: () => app?.refresh() });
+app = startApp({ store, sync, blobs, extras });
 
 // 새 버전이 설치되면 입력 중이 아닐 때 다시 연다.
 if ('serviceWorker' in navigator) {

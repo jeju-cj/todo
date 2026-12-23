@@ -1,4 +1,4 @@
-import { addDays, parts, weekday } from '../core/dates.js';
+import { addDays, localDate, parts, weekday } from '../core/dates.js';
 import { dueOf } from '../core/filters.js';
 import { anchorDay, weekdayList } from '../core/recurrence.js';
 
@@ -30,3 +30,9 @@ export function repeatText(item) {
     default: return '';
   }
 }
+
+export const shortDate = (d, today) => (d === today ? '오늘' : `${parts(d).m}/${parts(d).d}`);
+export const stampText = (ms, today) => {
+  const d = localDate(new Date(ms));
+  return `${d === today ? '오늘' : monthDay(d)} ${clock(ms)}`;
+};

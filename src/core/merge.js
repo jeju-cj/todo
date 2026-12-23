@@ -1,4 +1,5 @@
 // id별로 updatedAt이 큰 쪽이 이긴다. 한쪽에만 있는 항목은 남긴다.
+import { mergeAttachments } from './attach.js';
 import { KNOWN_FIELDS } from './items.js';
 
 export const TOMBSTONE_MS = 30 * 86400000;
@@ -20,11 +21,12 @@ export function mergeDocs(local, remote, now = Date.now()) {
     const ours = theirs.id === undefined ? undefined : mine.get(theirs.id);
     if (!ours) return theirs;
     mine.delete(theirs.id);
-    if (stamp(ours) > stamp(theirs)) {
-      ahead.push(ours.id);
-      return keepUnknown(ours, theirs);
-    }
-    return keepUnknown(theirs, ours);
+    const oursWins = stamp(ours) > stamp(theirs);
+    const merged = oursWins ? keepUnknown(ours, theirs) : keepUnknown(theirs, ours);
+    // 첨부는 두 기기에서 더한 것이 모두 남게 첨부 id별로 합친다.
+    if (ours.attachments || theirs.attachments) merged.attachments = mergeAttachments(ours.attachments, theirs.attachments);
+    if (oursWins || JSON.stringify(merged.attachments ?? []) !== JSON.stringify(theirs.attachments ?? [])) ahead.push(ours.id);
+    return merged;
   });
   for (const t of purge([...mine.values()], now)) {
     items.push(t);

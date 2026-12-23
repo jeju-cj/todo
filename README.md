@@ -22,9 +22,9 @@
 ## 구조
 | 경로 | 내용 |
 |---|---|
-| `src/core/` | 날짜, 반복 규칙, 항목 생성·완료·삭제, 보기 필터, 합치기 |
-| `src/storage/store.js` | 기기 저장, 설정 |
-| `src/sync/github.js`, `engine.js` | GitHub API, 동기화 흐름 |
+| `src/core/` | 날짜, 반복 규칙, 항목 생성·완료·삭제, 보기 필터, 합치기, 메모, 첨부, 공휴일, 구글 일정, 한마디 |
+| `src/storage/store.js`, `blobs.js` | 기기 저장, 설정, 첨부 보관(IndexedDB) |
+| `src/sync/github.js`, `engine.js`, `extras.js` | GitHub API, 할 일 동기화, 메모·설정·일정·첨부 |
 | `src/ui/` | 화면 |
 | `styles.css`, `index.html` | 모양, 진입 |
 | `sw.js`, `manifest.webmanifest`, `icons/` | 설치·오프라인 |
@@ -41,7 +41,30 @@
 - 반복 완료: `done: false` 유지, `lastDone` = 오늘, `doneAt` 기록, `due` = 규칙상 이번 마감일과 오늘 **모두보다 뒤**인 첫 날.
 - "오늘"은 한국 현지 날짜.
 
+## 함께 쓰는 새 파일 (채팅 Duet에 알려 줄 형식)
+모두 `todo-data` 저장소, `schema: 1`. 모르는 필드는 그대로 둔다. 파일 경로를 `todos-test.json`으로 바꾸면
+`memos-test.json`, `settings-test.json`, `gcal-test.json`, `files-test/`를 쓴다.
+
+- `todos.json` 항목에 늘어난 선택 필드: `attachments`(아래), `memoId`(원래 메모). 기존 필드는 그대로.
+- `memos.json`: `{schema, updatedAt, memos:[{id, title, body, date, client, attachments, createdAt, updatedAt, deleted, source}]}`
+  - `date`는 `YYYY-MM-DD` 또는 null. `body`는 글자 그대로, 줄 앞 `## ` = 소제목, `- [ ] `·`- [x] ` = 체크.
+  - 고칠 때 `updatedAt`(ms)을 더 크게, 삭제는 `deleted: true`. 새 `id`는 겹치지 않는 문자열(영문·숫자·`-`).
+  - 앱과 채팅이 동시에 고치면 진 쪽이 제목에 `(충돌 사본)`이 붙은 새 메모로 남는다.
+- `attachments`: `[{id, name, type, size, path, addedAt, at, deleted}]`, 파일은 `files/<항목 id>/<첨부 id>.<확장자>`.
+  채팅은 첨부를 만들지 않아도 된다. 배열은 그대로 보존할 것.
+- `settings.json`: `{schema, updatedAt, startView: "오늘"|"업무"|"생활"|"메모"|"캘린더", quote: true|false, calendars: {달력id: 켬}}`
+- `gcal.json`(Apps Script가 만듦, 읽기 전용): `{schema, updatedAt, calendars:[{id,name}], events:[{id,title,start,end,allDay,location,calendarId,calendar}]}`
+  `start`·`end`는 `YYYY-MM-DD`(종일, end 포함) 또는 `YYYY-MM-DDTHH:mm`(한국 시간). 설치는 `..\gcal\README.md`.
+
+## 공휴일
+`src/core/holidays.js`에 2026~2027년 표(출처는 파일 머리 주석). 2028년 것은 추가해야 한다. 임시공휴일은 자동 반영되지 않는다.
+`briefing\briefing.js`에도 같은 표가 있다(`node briefing/test.js`가 같은지 확인).
+
 ## 동작
+- 메모 탭: 자동 저장(1초), 검색, 거래처별, 메모에서 할 일 만들기.
+- 첨부: 사진·PDF·문서, 파일당 10MB, 5개. 사진은 긴 변 1600px JPEG로 줄인다. 오프라인이면 대기 후 올린다.
+  삭제를 저장하면 저장소의 파일도 지운다(저장소의 커밋 기록에는 남는다).
+- 출력: 오늘·날짜 화면의 프린터 버튼(PC는 Ctrl+P). A4 세로 흑백.
 - 오늘 탭: 지남·오늘·내일·이번 주. 메뉴의 오늘 숫자는 지남+오늘.
 - 주간 띠의 날짜를 누르면 그날의 마감·반복 예정만 보고, 좌우로 밀면 앞뒤 주로 간다.
 - + 버튼(PC는 N 키로도)으로 추가한다. 화면 모양은 `design\GUIDE.md`(v2)를 따른다.

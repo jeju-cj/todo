@@ -4,7 +4,7 @@ import { isValidDate, localDate, parts, weekday } from './dates.js';
 import { anchorDay, firstOccurrence, isRepeating, nextDue, REPEATS, weekdayList } from './recurrence.js';
 
 export const KNOWN_FIELDS = ['id', 'title', 'area', 'client', 'due', 'repeat', 'done', 'doneAt', 'lastDone',
-  'note', 'createdAt', 'updatedAt', 'deleted', 'source', 'weekdays', 'monthDay'];
+  'note', 'createdAt', 'updatedAt', 'deleted', 'source', 'weekdays', 'monthDay', 'attachments', 'memoId'];
 const SCHEDULE = ['due', 'repeat', 'weekdays', 'monthDay'];
 
 export const newId = (now = Date.now()) => `t${now.toString(36)}${Math.random().toString(36).slice(2, 7)}`;

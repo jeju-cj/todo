@@ -4,7 +4,7 @@ import { pull, push, SyncError } from './github.js';
 
 const RETRIES = 3;
 
-export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () => Date.now(), delay = 1500, onChange = () => {} }) {
+export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () => Date.now(), delay = 1500, onChange = () => {}, extras = null }) {
   let status = { kind: 'local', message: '' };
   let running = null;
   let again = false;
@@ -35,6 +35,7 @@ export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () =>
     const cfg = store.config();
     if (!cfg.token) return set('local');
     set('syncing');
+    await extras?.before(cfg); // 첨부 파일을 먼저 올린다
     await pullMerge(cfg, true);
     for (let attempt = 0; ; attempt++) {
       const state = store.load(cfg.path);
@@ -56,6 +57,7 @@ export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () =>
       if (attempt >= RETRIES) throw new SyncError('error', '저장 못 함: 충돌이 계속됩니다');
       await pullMerge(cfg, false);
     }
+    await extras?.after(cfg); // 메모·설정·구글 일정, 지운 첨부
     const done = store.load(cfg.path);
     done.lastSync = now();
     store.save(done, cfg.path);

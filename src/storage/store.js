@@ -7,6 +7,14 @@ export const KEYS = {
   device: 'jejucj.todo.device',
 };
 export const DEFAULT_PATH = 'todos.json';
+export const START_VIEWS = ['오늘', '업무', '생활', '메모', '캘린더'];
+// 파일 경로마다 따로 두는 메모·공유 설정·구글 일정·첨부 상태
+const BOXES = {
+  memos: () => ({ doc: { schema: 1, updatedAt: 0, memos: [] }, pending: {}, base: {}, rev: 0, sha: null, etag: null }),
+  settings: () => ({ doc: { schema: 1, updatedAt: 0 }, pending: false, sha: null, etag: null }),
+  gcal: () => ({ doc: null, etag: null, state: '' }), // doc이 null이면 gcal.json이 없거나 아직 읽지 않음
+  files: () => ({ state: {}, removed: {} }),
+};
 export const isValidPath = (p) => /^[\w-][\w.-]*(\/[\w-][\w.-]*)*\.json$/.test(p);
 export const isValidToken = (t) => /^[A-Za-z0-9_]{10,255}$/.test(t);
 
@@ -26,8 +34,42 @@ export function createStore(storage) {
     return state;
   }
   const save = (state, path = config().path) => storage.setItem(KEYS.data(path), JSON.stringify(state));
+  const boxKey = (name, path) => `jejucj.todo.${name}:${path}`;
+  function box(name, path = config().path) {
+    const raw = storage.getItem(boxKey(name, path));
+    return raw === null ? BOXES[name]() : { ...BOXES[name](), ...JSON.parse(raw) };
+  }
+  const saveBox = (name, value, path = config().path) => storage.setItem(boxKey(name, path), JSON.stringify(value));
+  // 읽지 못해도 화면은 떠야 하는 설정값
+  const shared = () => {
+    try { return box('settings').doc; } catch { return {}; }
+  };
   return {
-    config, load, save,
+    config, load, save, box, saveBox, shared,
+    memos: () => box('memos').doc.memos,
+    getMemo: (id) => box('memos').doc.memos.find((m) => m.id === id),
+    putMemo(memo, now = Date.now()) {
+      const b = box('memos');
+      const i = b.doc.memos.findIndex((m) => m.id === memo.id);
+      if (i < 0) b.doc.memos.push(memo); else b.doc.memos[i] = memo;
+      b.pending[memo.id] = ++b.rev;
+      b.doc.updatedAt = now;
+      saveBox('memos', b);
+    },
+    quoteOn: () => shared().quote !== false,
+    startView: () => (START_VIEWS.includes(shared().startView) ? shared().startView : START_VIEWS[0]),
+    setShared(patch, now = Date.now()) {
+      const b = box('settings');
+      b.doc = { ...b.doc, ...patch, updatedAt: Math.max(now, (b.doc.updatedAt || 0) + 1) };
+      b.pending = true;
+      saveBox('settings', b);
+    },
+    fileState: (id) => box('files').state[id],
+    setFileState(id, value) {
+      const b = box('files');
+      if (value) b.state[id] = value; else delete b.state[id];
+      saveBox('files', b);
+    },
     items: () => load().doc.items,
     get: (id) => load().doc.items.find((t) => t.id === id),
     put(item, now = Date.now()) {
@@ -45,6 +87,7 @@ export function createStore(storage) {
     forgetRemote() {
       const state = load();
       save({ ...state, sha: null, etag: null });
+      for (const name of ['memos', 'settings', 'gcal']) saveBox(name, { ...box(name), sha: null, etag: null });
     },
   };
 }
