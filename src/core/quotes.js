@@ -114,12 +114,28 @@ const FILMS = [
   ['그냥 계속 헤엄쳐.', 'Just keep swimming.', '니모를 찾아서', 2003],
   ['누구나 요리할 수 있다.', 'Anyone can cook.', '라따뚜이', 2007],
   ['다 잘될 거야.', 'All izz well.', '세 얼간이', 2009],
+  ['완벽한 사람은 없어.', "Nobody's perfect.", '뜨거운 것이 좋아', 1959],
+  ['우리에겐 언제나 파리가 있어.', "We'll always have Paris.", '카사블랑카', 1942],
+  ['모험은 저 밖에 있어!', 'Adventure is out there!', '업', 2009],
+  ['결국엔 다 괜찮아져요. 아직 아니라면, 끝이 아닌 거예요.', "If it's not all right, it is not yet the end.", '베스트 엑조틱 메리골드 호텔', 2011],
+];
+
+// 한국 영화 대사: [대사, 작품, 개봉 연도]
+const KFILMS = [
+  ['라면 먹을래요?', '봄날은 간다', 2001],
+  ['어떻게 사랑이 변하니.', '봄날은 간다', 2001],
+  ['밥은 먹고 다니냐.', '살인의 추억', 2003],
+  ['우리가 돈이 없지, 가오가 없냐.', '베테랑', 2015],
+  ['뭣이 중헌디.', '곡성', 2016],
+  ['아들아, 너는 계획이 다 있구나.', '기생충', 2019],
+  ['네가 너를 구해야지. 인생이 네 생각보다 훨씬 길어.', '내가 죽던 날', 2020],
 ];
 
 export const QUOTES = [
   ...PROVERBS.map((text) => ({ text, source: '속담' })),
   ...ADS.map(([text, original, who]) => ({ text, source: `${original}\n${who}` })),
   ...FILMS.map(([text, original, film, year]) => ({ text, source: `${original}\n영화 「${film}」 · ${year}` })),
+  ...KFILMS.map(([text, film, year]) => ({ text, source: `영화 「${film}」 · ${year}` })),
   ...OWN.map((text) => ({ text, source: '' })),
 ];
 const STRIDE = 37; // QUOTES 길이와 서로소(테스트로 확인). 종류가 날마다 섞인다.
