@@ -3,7 +3,7 @@ import { isPhoto, liveAttachments } from '../core/attach.js';
 import { alive, dueOf, openFirst } from '../core/filters.js';
 import {
   aliveMemos, byPinned, conflictCopy, copyText, createMemo, daysLeft, editMemo, insertPhotos, isBlankBody, isEmptyMemo,
-  isTrashed, kindOf, linksOf, markRanges, markSent, NEXT_HEAD, newestFirst, newMemoId, nextContactOf, parseBody, photoIds,
+  isTrashed, kindOf, linksOf, markRanges, markSent, moveLine, NEXT_HEAD, newestFirst, newMemoId, nextContactOf, parseBody, photoIds,
   PHOTO_MAX, pinnedFirst, pinPreview, previewOf, restoreMemo, sameContent, searchMemos, searchPreview, searchWords,
   serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, wipeMemo,
 } from '../core/memos.js';
@@ -39,6 +39,23 @@ export function createMemoUi(ctx) {
 
   /* ---------- 되돌리기 ---------- */
   const snap = () => ({ title: ed.draft.title, lines: ed.draft.lines });
+  function paintMove() {
+    for (const [key, dir] of [['mt-up', -1], ['mt-down', 1]]) {
+      const b = $('editor').querySelector(`[data-k="${key}"]`);
+      if (b) b.disabled = !(ed && ed.line !== undefined && moveLine(ed.draft.lines, ed.line, dir));
+    }
+  }
+  function move(dir) {
+    if (!ed) return;
+    const at = settle();
+    const out = ed.line === undefined ? null : moveLine(lines(), ed.line, dir);
+    if (!out) return;
+    ed.draft.lines = out.lines;
+    ed.line = out.focus;
+    changed();
+    renderEditor();
+    if (at) focusLine(out.focus, at.caret);
+  }
   function paintUndo() {
     const set = (key, on) => { const b = $('editor').querySelector(`[data-k="${key}"]`); if (b) b.disabled = !on; };
     set('mt-undo', ed?.undo.canUndo());
@@ -119,6 +136,7 @@ export function createMemoUi(ctx) {
     if (tpl) tpl.hidden = !canTemplate();
     paintStatus();
     paintUndo();
+    paintMove();
     clearTimeout(timer);
     timer = setTimeout(persist, SAVE_MS);
   }
@@ -666,7 +684,7 @@ export function createMemoUi(ctx) {
       h('textarea', {
         rows: '1', 'data-k': `ln-${i}`, 'aria-label': line.type === 'head' ? '소제목' : '내용', value: line.text,
         placeholder: d.lines.length === 1 && line.type === 'text' ? '내용을 적으세요' : hint(i),
-        onfocus: () => { if (ed) ed.line = at(); },
+        onfocus: () => { if (ed) { ed.line = at(); paintMove(); } },
         onblur: (e) => { if (ed) ed.caret = e.target.selectionStart; },
         oninput: (e) => { if (ed && at() >= 0) onLineInput(at(), e.target); },
         onkeydown: (e) => { if (ed && at() >= 0) onLineKey(at(), e); },
@@ -717,7 +735,10 @@ export function createMemoUi(ctx) {
         linked.length > 0 && h('div.linked', {}, h('label', {}, '이 메모에서 만든 할 일'), h('div', {}, openFirst(linked).map((t) => ctx.row(t, { date: true, client: false }))))),
       h('div.tool.sub', {},
         tool('mt-undo', 'undo', '되돌리기', () => step('undo')),
-        tool('mt-redo', 'redo', '다시', () => step('redo'))),
+        tool('mt-redo', 'redo', '다시', () => step('redo')),
+        h('span.mv', {}, '줄 옮기기'),
+        tool('mt-up', 'up', '줄 위로', () => move(-1)),
+        tool('mt-down', 'down2', '줄 아래로', () => move(1))),
       h('div.tool', {},
         tool('mt-head', 'head', '소제목', () => toggleType('head'), short('소제목')),
         tool('mt-check', 'list', '체크', () => toggleType('check'), short('체크')),
@@ -748,6 +769,7 @@ export function createMemoUi(ctx) {
     root.querySelectorAll('textarea').forEach(fit);
     body.scrollTop = top;
     paintUndo();
+    paintMove();
     if (!was) enterEditor(root);
   }
 

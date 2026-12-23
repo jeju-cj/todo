@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUndo } from '../src/core/history.js';
+import { moveLine, parseBody, serializeBody } from '../src/core/memos.js';
 
 const s = (t) => ({ title: '', lines: [{ type: 'text', done: false, text: t }] });
 
@@ -39,4 +40,14 @@ test('되돌리기: 내용이 그대로면 단계를 만들지 않는다', () =>
   const u = createUndo(s('가'));
   u.record(s('가'), { key: null, now: 1 });
   assert.equal(u.canUndo(), false);
+});
+
+test('줄 옮기기: 보낸 표시가 따라가고 끝에서는 null', () => {
+  const lines = parseBody('가\n- [ ] 나 [→할 일](task:t1)');
+  const out = moveLine(lines, 1, -1);
+  assert.equal(serializeBody(out.lines), '- [ ] 나 [→할 일](task:t1)\n가');
+  assert.equal(out.focus, 0);
+  assert.equal(moveLine(lines, 0, -1), null);
+  assert.equal(moveLine(lines, 1, 1), null);
+  assert.equal(serializeBody(lines), '가\n- [ ] 나 [→할 일](task:t1)', '원본은 그대로');
 });

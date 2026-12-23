@@ -163,6 +163,15 @@ export function insertPhotos(lines, at, ids) {
   return { lines: out, focus: start + before.length + photos.length };
 }
 
+// 줄을 한 칸 옮긴다. 갈 곳이 없으면 null.
+export function moveLine(lines, i, dir) {
+  const to = i + dir;
+  if (!lines[i] || !lines[to]) return null;
+  const out = [...lines];
+  [out[i], out[to]] = [out[to], out[i]];
+  return { lines: out, focus: to };
+}
+
 export const TEMPLATES = {
   consult: { label: '상담', heads: ['만난 사람', '용건', '요청·불만', '우리가 말한 것', '다음 할 일', '다음 연락일'], checks: ['다음 할 일'] },
   meeting: { label: '회의록', heads: ['회의명·참석', '안건', '결정', '미정·확인 필요', '할 일 (담당·기한)'], checks: ['할 일 (담당·기한)'] },

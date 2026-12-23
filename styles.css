@@ -380,6 +380,7 @@ textarea.in.tall{height:160px}
 .tool .make{gap:3px;padding:0 10px}
 .tool.sub{padding-top:2px;padding-bottom:2px}
 .tool.sub button{min-width:48px}
+.tool.sub .mv{margin-left:auto;font-size:13px;color:var(--ink2)}
 .tool button:disabled{opacity:.3}
 .tool .make svg.i{width:16px;height:16px}
 @media (max-width:359px){.tool{padding:6px 4px}.tool .make{padding:0}.tool .mk-t{display:none}}
