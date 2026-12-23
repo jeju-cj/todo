@@ -13,10 +13,12 @@ import { isRepeating, weekdayList } from '../core/recurrence.js';
 import { DEFAULT_PATH, isValidPath, isValidToken, START_VIEWS } from '../storage/store.js';
 import { pull } from '../sync/github.js';
 import { createAttachUi } from './attach.js';
+import { createBackStack } from './back.js';
 import { h, icon, replace } from './dom.js';
 import { createFiles, prepare } from './files.js';
 import { clock, dayName, DAYS, dueLabel, longDate, monthDay, repeatText, stampText } from './format.js';
 import { createMemoUi } from './memo.js';
+import * as motion from './motion.js';
 import { createWeekBox } from './weekbox.js';
 import { fillPrint, printNow } from './print.js';
 
@@ -41,6 +43,10 @@ export function startApp({ store, sync, blobs, extras }) {
   let composing = false;
   let waiting = false;
   let toastTimer;
+  let holdTimer = null;    // 목록을 잠깐 그대로 두는 중(체크·삭제·저장 직후)
+  const held = new Map();  // 그동안 완료한 반복 항목: 다시 누르면 되돌린다
+  let shownLayer = null;   // 지금 떠 있는 시트 종류
+  let openedAt = 0;
 
   /* ---------- 동작 ---------- */
   function save(item) {
@@ -63,8 +69,26 @@ export function startApp({ store, sync, blobs, extras }) {
       return out?.catch ? out.catch(failed) : out;
     } catch (error) { return failed(error); }
   };
+  // 목록만 다시 그리면서 줄을 새 위치로 미끄러뜨린다.
+  function flipMain(draw = renderMain) {
+    if (composing) { waiting = true; return; }
+    const before = motion.snapshot($('main'));
+    draw();
+    motion.flip($('main'), before);
+  }
+  function holdMain(ms, then = () => flipMain()) {
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { holdTimer = null; then(); }, ms);
+  }
+  // 시트를 닫은 뒤에 목록을 바꾼다. 저장은 이미 끝났다.
+  function closeThenDraw() {
+    renderLayer();
+    if (motion.calm()) return flipMain();
+    holdMain(motion.SHEET_GAP);
+  }
+
   const files = createFiles({ store, blobs });
-  const attach = createAttachUi({ store, sync, extras, files, render: () => render(), $ });
+  const attach = createAttachUi({ store, sync, extras, files, render: () => render(), changed: () => back.sync(), $ });
   const memo = createMemoUi({
     ui, store, sync, $, attach, files, toast, guard, wide, desktop,
     today: () => today,
@@ -106,42 +130,75 @@ export function startApp({ store, sync, blobs, extras }) {
     return { attachments, messages };
   }
 
-  // 바꾸고, 되돌리기 함수를 만든다.
-  function change(before, after, message) {
-    save(after);
+  // 되돌리기 알림을 띄운다.
+  function offerUndo(before, after, message) {
     toast(message, guard(() => {
       const current = store.get(before.id);
       if (current?.updatedAt !== after.updatedAt) return toast('그 사이에 바뀌어 되돌리지 못했습니다');
       save({ ...before, updatedAt: stampAfter(current, Date.now()) });
       ui.toast = null;
-      render();
+      flipMain(render);
     }));
-    render();
+  }
+  // 누른 줄의 체크 모양만 먼저 바꾼다. 줄은 잠시 뒤에 옮긴다.
+  function markRow(id, done) {
+    for (const button of document.querySelectorAll(`#app [data-k="ck-${id}"]`)) {
+      button.closest('.row').classList.toggle('done', done);
+      button.setAttribute('aria-label', `${done ? '완료 취소' : '완료'}: ${store.get(id).title}`);
+      if (done) motion.popCheck(button.firstElementChild);
+    }
+    holdMain(motion.CHECK_HOLD);
   }
   const toggle = guard((id) => {
     const item = store.get(id);
-    if (!item) return;
-    if (item.done) { save(reopenItem(item)); return render(); }
+    if (!item || item.deleted) return;
+    const was = held.get(id);
+    if (was && was.after.updatedAt === item.updatedAt) {
+      held.delete(id);
+      save({ ...was.before, updatedAt: stampAfter(item, Date.now()) });
+      ui.toast = null;
+      renderToast();
+      return markRow(id, false);
+    }
+    if (item.done) { save(reopenItem(item)); return markRow(id, false); }
     const next = completeItem(item);
-    if (isRepeating(item)) return change(item, next, `완료, 다음 ${longDate(next.due)}`);
     save(next);
-    render();
+    if (isRepeating(item)) {
+      held.set(id, { before: item, after: next });
+      offerUndo(item, next, `완료, 다음 ${longDate(next.due)}`);
+    }
+    markRow(id, true);
   });
   const remove = guard((id) => {
     const item = store.get(id);
-    if (!item) return;
+    if (!item || item.deleted) return;
+    const fromSheet = !!ui.sheet;
     ui.sheet = null;
     if (ui.selected === id) ui.selected = null;
-    change(item, removeItem(item), '삭제했습니다');
+    const after = removeItem(item);
+    save(after);
+    offerUndo(item, after, '삭제했습니다');
+    renderLayer();
+    if (desktop.matches) detailPanel(store.items());
+    const line = $('main').querySelector(`[data-k="row-${id}"]`)?.closest('.row');
+    if (!line || motion.calm()) return flipMain();
+    line.style.pointerEvents = 'none';
+    holdMain(fromSheet ? motion.SHEET_GAP : 0, () => {
+      motion.leaveRow(line);
+      holdMain(200);
+    });
   });
 
-  function go(view, client = null) {
+  // animated: 사용자가 탭·메뉴를 누른 경우
+  function go(view, client = null, animated = false) {
+    const moved = view !== ui.view || client !== ui.client;
     memo.close(false);
     Object.assign(ui, { view, client, selected: null, day: today, query: null, moreEvents: false });
     render();
     $('main').scrollTop = 0;
     scrollTo(0, 0);
     $('fab').firstElementChild?.classList.remove('away');
+    if (animated && moved) motion.enterScreen($('main'));
   }
 
   /* ---------- 입력 시트 ---------- */
@@ -165,7 +222,7 @@ export function startApp({ store, sync, blobs, extras }) {
   }
   function openEdit(id) {
     const item = store.get(id);
-    if (!item) return;
+    if (!item || item.deleted) return;
     const due = dueOf(item);
     const form = {
       id, kind: 'task', recordId: id, touched: false, daysTouched: false, area: item.area === 'life' ? 'life' : 'work',
@@ -244,7 +301,7 @@ export function startApp({ store, sync, blobs, extras }) {
         sync.schedule();
         ui.sheet = null;
         toast(`메모를 저장했습니다: ${titleOf(value)}`);
-        return render();
+        return closeThenDraw();
       }
       const value = {
         area: f.area, title: f.title, client: f.client, due: f.due || null, repeat: f.repeat, note: f.note,
@@ -258,7 +315,7 @@ export function startApp({ store, sync, blobs, extras }) {
         f.onSaved?.(item);
         if (!f.memoId) ui.selected = item.id;
         toast(`저장했습니다: ${item.title}`);
-        return render();
+        return closeThenDraw();
       }
       if (!await storePending(f)) return;
       const item = store.get(f.id);
@@ -277,7 +334,7 @@ export function startApp({ store, sync, blobs, extras }) {
       }
       if (Object.keys(patch).length) save(editItem(item, patch));
       ui.sheet = null;
-      render();
+      closeThenDraw();
     } finally {
       saving = false;
     }
@@ -565,7 +622,7 @@ export function startApp({ store, sync, blobs, extras }) {
     const button = (name, label, count, view, client = null) => h('button', {
       type: 'button', 'data-k': `s-${view}-${client ?? ''}`,
       'aria-current': ui.view === view && ui.client === client ? 'page' : undefined,
-      onclick: () => go(view, client),
+      onclick: () => go(view, client, true),
     }, name && icon(name), h('span', {}, label), h('span.n', {}, String(count)));
     const clients = activeClients(items, ui.client);
     return [
@@ -611,6 +668,10 @@ export function startApp({ store, sync, blobs, extras }) {
   }
 
   function renderMain() {
+    // 다시 그리면 잠깐 멈춰 둔 것은 모두 반영된다.
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    held.clear();
     let state;
     try {
       state = store.load();
@@ -631,11 +692,12 @@ export function startApp({ store, sync, blobs, extras }) {
     if (desktop.matches) detailPanel(items); else replace($('detail'));
     memo.renderEditor();
     replace($('nav'), TABS.map(([name, label]) => h('button', {
-      type: 'button', 'data-k': `n-${label}`, 'aria-current': ui.view === label ? 'page' : undefined, onclick: () => go(label),
+      type: 'button', 'data-k': `n-${label}`, 'aria-current': ui.view === label ? 'page' : undefined, onclick: () => go(label, null, true),
     }, icon(name), h('span', {}, label))));
     // + 버튼은 한 번만 만든다(스크롤 중 숨긴 상태를 유지).
     if (!$('fab').firstElementChild) $('fab').append(h('button.fab', { type: 'button', 'data-k': 'plus', onclick: plus }, icon('plus')));
     $('fab').firstElementChild.setAttribute('aria-label', ui.view === '메모' ? '새 메모' : '할 일 추가');
+    back.sync();
   }
   function plus() {
     if (ui.view !== '메모') return openAdd();
@@ -924,13 +986,23 @@ export function startApp({ store, sync, blobs, extras }) {
     const layer = $('layer');
     const scroller = () => layer.querySelector('.body');
     const top = scroller()?.scrollTop ?? 0;
+    const kind = ui.rename ? 'rename' : ui.settings ? 'settings' : ui.sheet ? 'sheet' : null;
+    if (!kind && shownLayer) motion.closeSheet(layer.firstElementChild);
     replace(layer, ui.rename ? renameSheet() : ui.settings ? settings() : ui.sheet ? sheet() : null);
     if (scroller()) scroller().scrollTop = top;
+    if (kind && !shownLayer) openedAt = performance.now();
+    const elapsed = performance.now() - openedAt;
+    if (kind && elapsed < 420) motion.openSheet(layer.firstElementChild, shownLayer ? elapsed : 0);
+    shownLayer = kind;
+    back.sync();
   }
   function renderToast() {
     const t = ui.toast;
-    replace($('toast'), t && h('div.toast', {}, h('span', {}, t.message),
+    if (!t) return motion.leaveToast($('toast'));
+    const fresh = !$('toast').querySelector('.toast:not(.leaving)');
+    replace($('toast'), h('div.toast', {}, h('span', {}, t.message),
       t.undo && h('button.tbtn', { type: 'button', onclick: t.undo }, '되돌리기')));
+    if (fresh) motion.enterToast($('toast').firstElementChild);
   }
   function render() {
     if (composing) { waiting = true; return; } // 한글 조합 중에는 다시 그리지 않는다
@@ -939,10 +1011,61 @@ export function startApp({ store, sync, blobs, extras }) {
   }
   // 동기화로 바뀐 내용은 목록만 다시 그린다(입력 중인 시트는 건드리지 않는다).
   function refresh() {
-    if (composing || weekBox.busy()) { waiting = true; return; } // 달력을 끄는 중에 다시 그리면 끊긴다
+    // 끄는 중이거나 줄을 옮기기 전에 다시 그리면 끊긴다.
+    if (composing || weekBox.busy() || motion.dragging() || holdTimer !== null) { waiting = true; return; }
     renderMain();
     if (ui.settings && !ui.rename) renderLayer();
   }
+
+  /* ---------- 뒤로 가기 ---------- */
+  // 위에 뜬 화면, 아래 것부터
+  const layers = () => [
+    ui.view === '메모' && ui.query !== null && 'search',
+    desktop.matches && !wide.matches && ui.view !== '메모' && alive(store.items()).some((t) => t.id === ui.selected) && 'detail',
+    !wide.matches && memo.isOpen() && 'editor',
+    ui.settings && 'settings',
+    ui.rename && 'rename',
+    ui.sheet && 'sheet',
+    attach.isOpen() && 'over',
+  ].filter(Boolean);
+  function closeTop() {
+    // 한글 조합 중이면 먼저 끝내야 닫힌 화면이 다시 그려진다.
+    if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
+    const top = layers().at(-1);
+    if (top === 'over') return attach.close();
+    if (top === 'editor') return memo.close();
+    if (top === 'rename') ui.rename = null;
+    else if (top === 'sheet') ui.sheet = null;
+    else if (top === 'settings') ui.settings = null;
+    else if (top === 'detail') ui.selected = null;
+    else if (top === 'search') ui.query = null;
+    else return;
+    render();
+  }
+  const back = createBackStack({
+    history,
+    count: () => { try { return layers().length; } catch { return ui.settings ? 1 : 0; } },
+    closeTop,
+  });
+  addEventListener('popstate', () => back.pop());
+
+  // 끌어 닫기. 입력한 것이 있으면 저항만 준다.
+  const idle = () => { if (waiting) { waiting = false; setTimeout(refresh); } };
+  const layerDirty = () => {
+    if (ui.rename) return !!ui.rename.to;
+    const s = ui.settings;
+    if (s) return !!s.token || s.path !== store.config().path || s.device !== store.config().device;
+    return !!ui.sheet?.touched;
+  };
+  motion.dragSheet($('layer'), { dirty: layerDirty, close: closeTop, idle });
+  motion.dragSheet($('over'), {
+    dirty: () => [...$('over').querySelectorAll('input')].some((i) => i.value !== i.dataset.init),
+    close: () => attach.close(),
+    idle,
+  });
+  motion.swipeEditor($('editor'), { close: closeTop, idle });
+  // iOS·일부 안드로이드는 touchstart를 듣는 곳이 있어야 :active가 보인다.
+  addEventListener('touchstart', () => {}, { passive: true });
 
   addEventListener('compositionstart', () => { composing = true; });
   addEventListener('compositionend', () => {
@@ -978,14 +1101,13 @@ export function startApp({ store, sync, blobs, extras }) {
       return;
     }
     if (e.key !== 'Escape' || e.isComposing) return;
-    // 안드로이드 뒤로 가기: 한글 조합 중이면 먼저 끝내야 닫힌 화면이 다시 그려진다.
+    // 안드로이드 앱의 뒤로 가기도 Escape로 들어온다.
     if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
-    if (attach.isOpen()) return attach.close();
-    if (ui.rename) ui.rename = null;
-    else if (ui.sheet) ui.sheet = null;
-    else if (ui.settings) ui.settings = null;
-    else if (memo.isOpen()) return memo.close();
-    else ui.selected = null;
+    const top = layers().at(-1);
+    // PC 넓은 화면의 메모 편집은 겹친 화면이 아니지만 Escape로 닫는다.
+    if (memo.isOpen() && (!top || top === 'search')) return memo.close();
+    if (top) return closeTop();
+    ui.selected = null;
     render();
   });
   // PC: 파일을 끌어다 놓거나 붙여넣기. 브라우저가 파일을 열지 않게 막는다.

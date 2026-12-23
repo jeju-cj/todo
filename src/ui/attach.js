@@ -3,8 +3,9 @@ import { ACCEPT, isPhoto, kindText, MAX_COUNT, sizeText } from '../core/attach.j
 import { h, icon, replace } from './dom.js';
 import { monthDay, clock } from './format.js';
 import { localDate } from '../core/dates.js';
+import { closeSheet, openSheet } from './motion.js';
 
-export function createAttachUi({ store, sync, extras, files, render, $ }) {
+export function createAttachUi({ store, sync, extras, files, render, changed, $ }) {
   // 올리기 상태: '' | 'up' | 'wait' | 'fail'
   function stateOf(att) {
     if (extras.isUploading(att.id)) return 'up';
@@ -103,18 +104,22 @@ export function createAttachUi({ store, sync, extras, files, render, $ }) {
   function close() {
     if (!closeOver) return;
     closeOver = null;
+    const shade = $('over').firstElementChild;
+    if (shade?.classList.contains('shade')) closeSheet(shade);
     replace($('over'));
-    if (history.state?.over) history.back();
+    changed();
   }
   function open(content) {
-    if (!closeOver) history.pushState({ over: true }, '');
+    const fresh = !closeOver;
     closeOver = close;
     replace($('over'), content);
+    content.querySelectorAll('input').forEach((i) => { i.dataset.init = i.value; });
+    if (fresh && content.classList.contains('shade')) openSheet(content);
+    changed();
   }
-  addEventListener('popstate', () => { if (closeOver) { closeOver = null; replace($('over')); } });
 
   // 아래 메뉴. rows: [{key, icon, label, red, disabled, submenu, onclick}]
-  // submenu: 다음 메뉴로 바로 갈아 끼운다(닫았다 열면 늦게 온 뒤로 가기가 새 메뉴를 닫는다).
+  // submenu: 닫지 않고 다음 메뉴로 바로 갈아 끼운다(다시 올라오지 않게).
   function sheetMenu(title, note, rows, extra) {
     open(h('div.shade.bottom', { onclick: (e) => { if (e.target === e.currentTarget) close(); } },
       h('div.menu', { role: 'dialog', 'aria-label': title },

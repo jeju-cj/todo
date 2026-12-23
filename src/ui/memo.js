@@ -10,6 +10,7 @@ import { stampAfter } from '../core/items.js';
 import { h, icon, replace } from './dom.js';
 import { longDate, shortDate } from './format.js';
 import { preparePhotos } from './files.js';
+import { enterEditor, leaveEditor } from './motion.js';
 
 const NO_CLIENT = '거래처 없음';
 const SAVE_MS = 1000;
@@ -104,7 +105,7 @@ export function createMemoUi(ctx) {
       draft: { title: '', lines: parseBody(''), date: preset.date ?? null, client: preset.client ?? '' },
     };
     ctx.render();
-    $('editor').querySelector('.ed-title')?.focus();
+    $('editor').querySelector('.ed-title')?.focus({ preventScroll: true }); // 밀려 들어오는 중에 화면이 따라 움직이지 않게
   }
   function close(render = true) {
     if (!ed) return;
@@ -600,6 +601,8 @@ export function createMemoUi(ctx) {
     if (ed && ed.exists && (!memo || memo.deleted)) ed = null;
     // 동기화로 바뀐 내용은 고치는 중이 아닐 때 다시 읽는다.
     if (ed && memo && !ed.dirty && ed.base?.updatedAt !== memo.updatedAt) Object.assign(ed, { draft: draftOf(memo), base: memo });
+    const was = root.classList.contains('on');
+    if (was && !ed) leaveEditor(root);
     root.classList.toggle('on', !!ed);
     const top = root.querySelector('.edbody')?.scrollTop ?? 0;
     if (ed) replace(root, editor());
@@ -608,6 +611,7 @@ export function createMemoUi(ctx) {
     if (!body) return;
     root.querySelectorAll('textarea').forEach(fit);
     body.scrollTop = top;
+    if (!was) enterEditor(root);
   }
 
   /* ---------- 목록 ---------- */

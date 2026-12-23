@@ -7,7 +7,10 @@ import { h } from './dom.js';
 import { DAYS } from './format.js';
 
 const KEY = 'todo.calOpen'; // 기기별 기억(동기화하지 않음)
-const ANIM_MS = 220;
+const ANIM_MS = 320; // styles.css의 .weekbox.anim 시간과 같게
+const SLIDE_MS = 220;
+const FADE_MS = 120;
+const EASE = 'cubic-bezier(.32,.72,0,1)';
 const SWIPE = 40;
 
 const LEGEND = [['w', '업무'], ['f', '생활'], ['x', '지남'], ['p', '예정'], ['sq', '메모'], ['g', '일정']];
@@ -86,7 +89,16 @@ export function createWeekBox({ today, selected, select, onIdle }) {
     clip.style.height = after;
     timer = setTimeout(() => el.classList.remove('anim'), ANIM_MS);
   }
-  const step = (k) => move(open ? monthStep(selected(), k, today()) : addDays(selected(), 7 * k));
+  // 좌우 주·달 넘김: 새 달력이 넘긴 쪽에서 들어온다. .grid의 transform은 접힘 위치라 .clip을 움직인다.
+  function step(k) {
+    const before = box;
+    move(open ? monthStep(selected(), k, today()) : addDays(selected(), 7 * k));
+    if (box === before || !box.isConnected) return;
+    const still = calm();
+    box.querySelector('.clip').animate(
+      [{ opacity: 0, ...(!still && { transform: `translateX(${24 * k}px)` }) }, { opacity: 1, ...(!still && { transform: 'none' }) }],
+      { duration: still ? FADE_MS : SLIDE_MS, easing: EASE });
+  }
 
   /* ---------- 끌기 ---------- */
   function onMove(e) {
@@ -178,7 +190,7 @@ export function createWeekBox({ today, selected, select, onIdle }) {
           onclick: () => { if (!el.dragged) select(day); },
         }, h('b', {}, String(parts(day).d)),
         // 둘째 줄: 접힘은 점, 펼침은 공휴일 이름
-        h('span.second', {}, h(`u${info.late ? '.lt' : info.has ? '' : '.no'}`), h('span.nm', {}, info.name)),
+        h(`span.second${info.name ? '' : '.bare'}`, {}, h(`u${info.late ? '.lt' : info.has ? '' : '.no'}`), h('span.nm', {}, info.name)),
         h('span.mk', {}, info.marks.map((m) => h(`i.${m}`))));
         button.labels_ = [info.label, info.openLabel];
         return button;
