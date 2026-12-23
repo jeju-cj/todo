@@ -65,7 +65,8 @@ export function printSheet({ date, today, items, memos, events, updatedAt, quote
         block(`일정${old}`, list.map((e) => h('div.pr-ev', {}, h('time', {}, eventTime(e)), h('div', {}, h('b', {}, eventTitle(e)), h('small', {}, String(e.calendar ?? '')))))),
         block('메모', notes.map((x) => h('div.pr-memo', {}, h('b', {}, titleOf(x)), x.client && h('small', {}, x.client)))))),
     h('div.pr-write', {}, h('h2', {}, '적을 곳'), h('div.pr-lines', {}, Array.from({ length: 30 }, () => h('i')))),
-    quote && h('footer', {}, `${quote.text}${quote.source ? `  (${quote.source})` : ''}`));
+    // 앱 화면(.quote)과 같은 모양: 가운데, 문구 굵게, 말한 사람은 다음 줄 오른쪽 끝
+    quote && h('footer', {}, h('div', {}, quote.text, quote.source && h('small', {}, quote.source))));
 }
 
 export function fillPrint(data) {

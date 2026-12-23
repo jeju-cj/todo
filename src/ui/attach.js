@@ -42,6 +42,21 @@ export function createAttachUi({ store, sync, extras, files, render, $ }) {
     return box;
   }
 
+  // 메모 본문 사진. o: { list, onRemove, onDiscard, canDiscard(att) }
+  function photo(att, o) {
+    const img = h('img', { alt: '본문 사진', src: files.cached(att.id) });
+    const state = stateOf(att);
+    const box = h('div.ph', {},
+      h('button.ph-open', { type: 'button', 'aria-label': '사진 크게 보기', 'data-k': `ph-${att.id}`, onclick: () => (state === 'fail' ? retry(att)() : view(att, o.list, o)) }, img),
+      state && h('span.ov', {}, state === 'up' ? ['올리는 중', h('span.pb')] : state === 'wait' ? [icon('off'), '대기 중'] : [icon('warn'), '실패', h('br'), '다시 시도']),
+      o.canDiscard(att) && h('button.rm', { type: 'button', 'aria-label': '사진 삭제', 'data-k': `phx-${att.id}`, onclick: () => o.onRemove(att) }, h('span', {}, icon('x'))));
+    if (!files.cached(att.id)) {
+      const off = () => { box.classList.add('none'); box.append(h('span.no-file', {}, icon('off'))); };
+      files.url(att).then((url) => { if (url) img.src = url; else off(); }).catch(off);
+    }
+    return box;
+  }
+
   function fileRow(att, o) {
     const state = stateOf(att);
     const base = `${kindText(att.name)}, ${sizeText(att.size)}`;
@@ -98,12 +113,13 @@ export function createAttachUi({ store, sync, extras, files, render, $ }) {
   }
   addEventListener('popstate', () => { if (closeOver) { closeOver = null; replace($('over')); } });
 
-  // 아래 메뉴. rows: [{key, icon, label, red, disabled, onclick}]
+  // 아래 메뉴. rows: [{key, icon, label, red, disabled, submenu, onclick}]
+  // submenu: 다음 메뉴로 바로 갈아 끼운다(닫았다 열면 늦게 온 뒤로 가기가 새 메뉴를 닫는다).
   function sheetMenu(title, note, rows, extra) {
     open(h('div.shade.bottom', { onclick: (e) => { if (e.target === e.currentTarget) close(); } },
       h('div.menu', { role: 'dialog', 'aria-label': title },
         h('h4', {}, title), note && h('p', {}, note), extra,
-        rows.map((r) => h(`button${r.red ? '.red' : ''}`, { type: 'button', 'data-k': r.key, disabled: r.disabled, onclick: () => { close(); r.onclick(); } },
+        rows.map((r) => h(`button${r.red ? '.red' : ''}`, { type: 'button', 'data-k': r.key, disabled: r.disabled, onclick: () => { if (!r.submenu) close(); r.onclick(); } },
           r.icon && icon(r.icon), r.label)))));
   }
 
@@ -139,10 +155,10 @@ export function createAttachUi({ store, sync, extras, files, render, $ }) {
       h('div.cap', {}, `${a.name}, ${sizeText(a.size)}, ${monthDay(localDate(new Date(a.addedAt)))} ${clock(a.addedAt)}`),
       h('div.acts', {}, action('v-share', 'share', '공유', () => files.run('share', a)),
         action('v-save', 'down', '내려받기', () => files.run('save', a)),
-        action('v-del', 'trash', '삭제', () => { close(); o.onDiscard(a); }))));
+        (o.canDiscard?.(a) ?? true) && action('v-del', 'trash', '삭제', () => { close(); o.onDiscard(a); }))));
     };
     draw();
   }
 
-  return { area, stateOf, sheetMenu, close, isOpen: () => !!closeOver };
+  return { area, photo, stateOf, sheetMenu, close, isOpen: () => !!closeOver };
 }

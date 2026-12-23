@@ -84,5 +84,23 @@ export function completeItem(item, { now = Date.now() } = {}) {
 export const reopenItem = (item, { now = Date.now() } = {}) =>
   ({ ...item, done: false, doneAt: null, updatedAt: stampAfter(item, now) });
 
+// 거래처 이름 바꾸기·합치기(할 일·메모 공통). 바뀐 레코드만 돌려준다.
+const clientOf = (r) => String(r.client ?? '').trim();
+export const renameClient = (records, from, to, { now = Date.now() } = {}) => records
+  .filter((r) => !r.deleted && clientOf(r) === from)
+  .map((r) => ({ ...r, client: to, updatedAt: stampAfter(r, now) }));
+export function clientCounts(items, memos) {
+  const out = new Map();
+  for (const [key, list] of [['tasks', items], ['memos', memos]]) {
+    for (const r of list) {
+      const name = !r.deleted && clientOf(r);
+      if (!name) continue;
+      if (!out.has(name)) out.set(name, { name, tasks: 0, memos: 0 });
+      out.get(name)[key]++;
+    }
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+}
+
 export const removeItem = (item, { now = Date.now() } = {}) =>
   ({ ...item, deleted: true, updatedAt: stampAfter(item, now) });

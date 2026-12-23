@@ -1,13 +1,14 @@
 // 화면. design/GUIDE.md(v2), ATTACH.md, MEMO.md, ADD.md를 따른다.
 import { isPhoto, liveAttachments, newAttachment } from '../core/attach.js';
 import { companion } from '../core/companion.js';
-import { addDays, daysInMonth, isValidDate, localDate, makeDate, parts, weekday } from '../core/dates.js';
+import { addDays, isValidDate, localDate, parts, weekday } from '../core/dates.js';
 import { alive, clientNames, dueBuckets, dueOf, groupByClient, isLate, onDay, openFirst, todayView } from '../core/filters.js';
 import { calendarsOf, eventRange, eventsOn, eventTime, eventTitle, isShown, shownEvents, STALE_MS } from '../core/gcal.js';
-import { hasHolidayData, holidayName, holidayShort } from '../core/holidays.js';
-import { completeItem, createItem, editItem, newId, removeItem, reopenItem, stampAfter } from '../core/items.js';
+import { holidayName, holidayShort } from '../core/holidays.js';
+import { clientCounts, completeItem, createItem, editItem, newId, removeItem, renameClient, reopenItem, stampAfter } from '../core/items.js';
 import { aliveMemos, createMemo, isEmptyMemo, memosOn, titleOf } from '../core/memos.js';
 import { quoteFor } from '../core/quotes.js';
+import { shouldReopen } from '../core/reopen.js';
 import { isRepeating, weekdayList } from '../core/recurrence.js';
 import { DEFAULT_PATH, isValidPath, isValidToken, START_VIEWS } from '../storage/store.js';
 import { pull } from '../sync/github.js';
@@ -16,9 +17,10 @@ import { h, icon, replace } from './dom.js';
 import { createFiles, prepare } from './files.js';
 import { clock, dayName, DAYS, dueLabel, longDate, monthDay, repeatText, stampText } from './format.js';
 import { createMemoUi } from './memo.js';
+import { createWeekBox } from './weekbox.js';
 import { fillPrint, printNow } from './print.js';
 
-const TABS = [['today', '오늘'], ['work', '업무'], ['life', '생활'], ['note', '메모'], ['cal', '캘린더']];
+const TABS = [['today', '오늘'], ['work', '업무'], ['life', '생활'], ['note', '메모']];
 const PHRASES = { work: ['전화하기', '견적 보내기', '방문', '발주 확인'], life: ['장보기', '병원 예약', '공과금', '운동'] };
 const REPEAT_CHIPS = [['none', '없음'], ['daily', '매일'], ['weekdays', '평일'], ['weekly', '매주'], ['monthly', '매월']];
 const NO_CLIENT = '거래처 없음';
@@ -32,9 +34,9 @@ export function startApp({ store, sync, blobs, extras }) {
   const desktop = matchMedia('(min-width: 760px)');
   let today = localDate();
   const ui = {
-    view: store.startView(), day: today, client: null, filter: null, seg: '거래처별', date: today, month: today.slice(0, 7),
+    view: store.startView(), day: today, client: null, filter: null, seg: '거래처별',
     selected: null, showDone: {}, sheet: null, settings: null, toast: null, moreEvents: false,
-    query: null, memoClient: null, memoSort: '최신순', detailMessages: [],
+    query: null, memoClient: null, memoSort: '최신순', detailMessages: [], rename: null,
   };
   let composing = false;
   let waiting = false;
@@ -72,7 +74,11 @@ export function startApp({ store, sync, blobs, extras }) {
     statusLine: (state) => statusLine(state),
     clients: () => clientList(),
     storeFiles,
+    storePrepared,
     openTaskFromMemo,
+    openTask: (id) => openEdit(id),
+    renameClient: (name) => openRename(name),
+    composing: () => composing,
   });
   const clientList = () => [...new Set([...clientNames(store.items()), ...aliveMemos(store.memos()).map((m) => m.client).filter(Boolean)])]
     .sort((a, b) => a.localeCompare(b, 'ko'));
@@ -80,6 +86,11 @@ export function startApp({ store, sync, blobs, extras }) {
   // 고른 파일을 줄여 기기에 넣고 첨부 정보를 만든다.
   async function storeFiles(list, recordId, have) {
     const { files: ready, messages } = await prepare(list, have);
+    const stored = await storePrepared(ready, recordId);
+    return { attachments: stored.attachments, messages: [...messages, ...stored.messages] };
+  }
+  async function storePrepared(ready, recordId) {
+    const messages = [];
     const attachments = [];
     for (const file of ready) {
       const att = newAttachment(file, recordId, store.config().path);
@@ -135,7 +146,7 @@ export function startApp({ store, sync, blobs, extras }) {
 
   /* ---------- 입력 시트 ---------- */
   function newForm(preset = {}) {
-    const due = preset.due ?? (ui.view === '캘린더' ? ui.date : ui.view === '오늘' ? ui.day : today);
+    const due = preset.due ?? (ui.view === '오늘' ? ui.day : today);
     return {
       id: null, kind: 'task', recordId: newId(), touched: false, daysTouched: false,
       area: ui.view === '생활' ? 'life' : 'work', title: '',
@@ -148,9 +159,9 @@ export function startApp({ store, sync, blobs, extras }) {
     ui.sheet = newForm(preset);
     renderLayer();
   }
-  function openTaskFromMemo(source, title) {
+  function openTaskFromMemo(source, title, onSaved) {
     const client = source.client || [...alive(store.items())].reverse().find((t) => t.client)?.client || '';
-    openAdd({ title, area: 'work', client, due: source.date && source.date >= today ? source.date : today, memoId: source.id });
+    openAdd({ title, area: 'work', client, due: source.date && source.date >= today ? source.date : today, memoId: source.id, onSaved });
   }
   function openEdit(id) {
     const item = store.get(id);
@@ -244,6 +255,7 @@ export function startApp({ store, sync, blobs, extras }) {
         if (!await storePending(f)) return;
         save(item);
         ui.sheet = null;
+        f.onSaved?.(item);
         if (!f.memoId) ui.selected = item.id;
         toast(`저장했습니다: ${item.title}`);
         return render();
@@ -307,8 +319,8 @@ export function startApp({ store, sync, blobs, extras }) {
     const atts = liveAttachments(item);
     const states = atts.map((a) => attach.stateOf(a));
     const open = () => {
-      // 넓은 화면의 캘린더는 오른쪽 칸이 그날 목록이므로, 메모 화면에서는 상세 칸이 없으므로 바로 수정 창을 연다.
-      if (!desktop.matches || ui.view === '메모' || (ui.view === '캘린더' && wide.matches)) return openEdit(item.id);
+      // 메모 화면에는 상세 칸이 없으므로 바로 수정 창을 연다.
+      if (!desktop.matches || ui.view === '메모') return openEdit(item.id);
       ui.selected = item.id;
       ui.detailMessages = [];
       render();
@@ -400,8 +412,8 @@ export function startApp({ store, sync, blobs, extras }) {
   const printData = (date) => ({
     date, today, items: store.items(), memos: store.memos(), events: events(), updatedAt: calendarBox().doc?.updatedAt, quoteOn: store.quoteOn(),
   });
-  // 오늘·날짜 화면은 보고 있는 날짜, 캘린더는 고른 날짜
-  const printDate = () => (ui.view === '오늘' ? ui.day : ui.view === '캘린더' ? ui.date : null);
+  // 오늘·날짜 화면에서만, 보고 있는 날짜
+  const printDate = () => (ui.view === '오늘' ? ui.day : null);
   const printDay = guard((date) => {
     fillPrint(printData(date));
     printNow();
@@ -415,7 +427,6 @@ export function startApp({ store, sync, blobs, extras }) {
 
   /* ---------- 화면 ---------- */
   const gear = () => h('button.ib.gear', { type: 'button', 'data-k': 'set', 'aria-label': '설정', onclick: openSettings }, icon('gear'));
-  const iconButton = (key, name, label, onclick) => h('button.ib', { type: 'button', 'data-k': key, 'aria-label': label, onclick }, icon(name));
   const titleHead = (title, count) => h('div.hd', {},
     h('div', {}, h('h1', {}, title), h('p', {}, `남은 일 ${count}건`)), h('div.r', {}, gear()));
 
@@ -425,34 +436,31 @@ export function startApp({ store, sync, blobs, extras }) {
     ui.moreEvents = false;
     render();
   }
+  const weekBox = createWeekBox({
+    today: () => today,
+    selected: () => ui.day,
+    select: selectDay,
+    onIdle: () => { if (waiting) { waiting = false; refresh(); } },
+  });
   function weekStrip(items) {
-    const start = addDays(ui.day, -weekday(ui.day));
-    const memos = store.memos();
-    let from = null;
-    let swiped = false;
-    return h('div.week.rule', {
-      onpointerdown: (e) => { from = e.clientX; swiped = false; },
-      onpointerup: (e) => {
-        const dx = from === null ? 0 : e.clientX - from;
-        from = null;
-        if (Math.abs(dx) < 40) return;
-        swiped = true;
-        selectDay(addDays(ui.day, dx < 0 ? 7 : -7));
-      },
-      onpointercancel: () => { from = null; },
-    }, [...DAYS].map((name, i) => {
-      const date = addDays(start, i);
+    const lists = { events: events(), memos: store.memos() };
+    return weekBox.render((date) => {
       const { real, plan } = onDay(items, date, today);
       const open = real.filter((t) => !t.done && dueOf(t) === date);
       const late = date < today && open.length > 0;
-      const has = open.length > 0 || plan.some((t) => !NEAR_DAILY(t)) || memosOn(memos, date).length > 0;
-      return h(`button${date === ui.day ? '.on' : ''}${date === today ? '.today' : ''}${isHoliday(date) ? '.hol' : ''}`, {
-        type: 'button', 'data-k': `wk-${date}`, 'aria-pressed': String(date === ui.day),
-        'aria-label': `${dayTitle(date)}${late ? ', 지난 마감 있음' : has ? ', 할 일 있음' : ''}`,
-        onclick: () => { if (!swiped) selectDay(date); },
-      }, name, h('b', {}, String(parts(date).d)), h(`u${late ? '.lt' : has ? '' : '.no'}`));
-    }));
+      const has = open.length > 0 || plan.some((t) => !NEAR_DAILY(t)) || memosOn(lists.memos, date).length > 0;
+      const { marks, count } = marksFor(items, date, lists);
+      return {
+        late, has, marks, holiday: isHoliday(date), name: holidayName(date) ? holidayShort(date) : '',
+        label: `${dayTitle(date)}${late ? ', 지난 마감 있음' : has ? ', 할 일 있음' : ''}`,
+        openLabel: `${dayTitle(date)}, 할 일 ${count}건, 일정 ${eventsOn(lists.events, date).length}건, 메모 ${memosOn(lists.memos, date).length}건`,
+      };
+    });
   }
+  // PC: 펼친 동안만 머리글에 이전·다음 달
+  const monthButton = (key, name, label, k) => desktop.matches && h('button.ib.cal-nav', {
+    type: 'button', 'data-k': key, 'aria-label': label, hidden: !weekBox.isOpen(), onclick: () => weekBox.step(k),
+  }, icon(name));
 
   function todayScreen(items, state) {
     const { y, m, d } = parts(ui.day);
@@ -460,15 +468,16 @@ export function startApp({ store, sync, blobs, extras }) {
     const header = [
       h('div.hd', {}, h('span.num', {}, String(d)),
         h('div', {}, h('h2', {}, `${dayName(ui.day)}요일`), h('p', {}, `${y}년 ${m}월${holiday ? `, ${holiday}` : ''}`)),
-        h('div.r', {}, ui.day !== today && h('button.tbtn', { type: 'button', 'data-k': 'to-today', onclick: () => selectDay(today) }, '오늘로'), printButton(ui.day), gear())),
+        h('div.r', {}, ui.day !== today && h('button.tbtn', { type: 'button', 'data-k': 'to-today', onclick: () => selectDay(today) }, '오늘로'), monthButton('cal-prev', 'prev', '이전 달', -1), monthButton('cal-next', 'next', '다음 달', 1), printButton(ui.day), gear())),
       weekStrip(items),
       statusLine(state),
       staleBand(),
     ];
     const list = eventsOn(events(), ui.day);
     const shown = ui.moreEvents ? list : list.slice(0, 3);
+    const updated = calendarBox().doc?.updatedAt;
     const eventGroup = list.length > 0 && [
-      h('h3', {}, h('span', {}, ui.day === today ? '오늘 일정' : '일정')),
+      h('h3', {}, h('span', {}, ui.day === today ? '오늘 일정' : '일정'), updated && h('span', {}, `갱신 ${clock(updated)}`)),
       h('div', {}, shown.map((e, i) => eventRow(e, ui.day, i))),
       list.length > shown.length && h('button.more', { type: 'button', 'data-k': 'ev-more', onclick: () => { ui.moreEvents = true; render(); } }, `일정 ${list.length - shown.length}건 더 보기`),
     ];
@@ -550,59 +559,6 @@ export function startApp({ store, sync, blobs, extras }) {
     return { marks: marks.slice(0, 4), count: open.length + planned.length };
   }
 
-  function calendar(items) {
-    const [year, month] = ui.month.split('-').map(Number);
-    const lists = { events: events(), memos: store.memos() };
-    const cells = [...DAYS].map((d) => h('em', {}, d));
-    for (let i = weekday(makeDate(year, month, 1)); i > 0; i--) cells.push(h('span'));
-    for (let n = 1; n <= daysInMonth(year, month); n++) {
-      const date = makeDate(year, month, n);
-      const { marks, count } = marksFor(items, date, lists);
-      cells.push(h(`button${date === ui.date ? '.on' : ''}${date === today ? '.today' : ''}${isHoliday(date) ? '.hol' : ''}`, {
-        type: 'button', 'data-k': `d-${date}`, 'aria-pressed': String(date === ui.date),
-        'aria-label': `${dayTitle(date)}, 할 일 ${count}건, 일정 ${eventsOn(lists.events, date).length}건, 메모 ${memosOn(lists.memos, date).length}건`,
-        onclick: () => { ui.date = date; render(); },
-      }, h('b', {}, String(n)), holidayName(date) && h('span.nm', {}, holidayShort(date)), h('span.mk', {}, marks.map((mark) => h(`i.${mark}`)))));
-    }
-    const legend = (mark, label) => h('span', {}, h(`i.${mark}`), label);
-    return [
-      h('div.cal', {}, cells),
-      h('div.legend.rule', {}, legend('w', '업무'), legend('f', '생활'), legend('x', '지남'), legend('p', '예정'), legend('sq', '메모'), legend('g', '일정')),
-      !hasHolidayData(year) && h('div.help', {}, `${year}년 공휴일 정보가 아직 없어요`),
-    ];
-  }
-
-  function dayList(items, side) {
-    const { real, plan } = onDay(items, ui.date, today);
-    const list = eventsOn(events(), ui.date);
-    const memos = memosOn(store.memos(), ui.date);
-    const count = list.length + memos.length + real.length + plan.length;
-    const at = calendarBox().doc?.updatedAt;
-    return [
-      h('h3', {}, h('span', {}, dayTitle(ui.date)), h('span', {}, side && at ? `갱신 ${clock(at)}` : `${count}건`), printButton(ui.date)),
-      h('div', {}, list.map((e, i) => eventRow(e, ui.date, i)), memos.map((m) => memoRow(m, '메모')), real.map((t) => row(t)), plan.map((t) => row(t, { plan: true }))),
-      !count && h('div.empty.small', {}, '이날 할 일이 없습니다'),
-    ];
-  }
-
-  function calendarScreen(items, state) {
-    const [year, month] = ui.month.split('-').map(Number);
-    const move = (k) => () => {
-      const total = year * 12 + month - 1 + k;
-      ui.month = `${Math.floor(total / 12)}-${String(total % 12 + 1).padStart(2, '0')}`;
-      ui.date = ui.month === today.slice(0, 7) ? today : `${ui.month}-01`;
-      render();
-    };
-    return [
-      h('div.hd', {}, h('span.num', {}, String(month)), h('div', {}, h('h2', {}, `${month}월`), h('p', {}, `${year}년`)),
-        h('div.r', {}, iconButton('prev', 'prev', '이전 달', move(-1)), iconButton('next', 'next', '다음 달', move(1)), gear())),
-      statusLine(state),
-      staleBand(),
-      calendar(items),
-      !wide.matches && dayList(items),
-    ];
-  }
-
   function sideMenu(items) {
     const open = alive(items).filter((t) => !t.done);
     const { counts } = todayView(items, today);
@@ -617,7 +573,6 @@ export function startApp({ store, sync, blobs, extras }) {
       button('work', '업무', open.filter((t) => t.area !== 'life').length, '업무'),
       button('life', '생활', open.filter((t) => t.area === 'life').length, '생활'),
       button('note', '메모', aliveMemos(store.memos()).length, '메모'),
-      button('cal', '캘린더', '', '캘린더'),
       clients.length > 0 && h('h3', {}, '거래처'),
       clients.map((c) => button(null, c, open.filter((t) => t.area === 'work' && t.client === c).length, '업무', c)),
       h('button.end', { type: 'button', 'data-k': 's-set', onclick: openSettings }, icon('gear'), h('span', {}, '설정')),
@@ -633,10 +588,8 @@ export function startApp({ store, sync, blobs, extras }) {
   function detailPanel(items) {
     const element = $('detail');
     const item = alive(items).find((t) => t.id === ui.selected);
-    const inCalendar = ui.view === '캘린더' && wide.matches;
-    element.classList.toggle('open', !wide.matches && !!item && ui.view !== '캘린더' && ui.view !== '메모');
+    element.classList.toggle('open', !wide.matches && !!item && ui.view !== '메모');
     if (ui.view === '메모') return replace(element);
-    if (inCalendar) return replace(element, dayList(items, true));
     if (!item) return replace(element, h('div.empty.small', {}, '할 일을 누르면 여기에 자세히 보입니다'));
     const text = (label, value, late) => value && field(label, h(`div.in${late ? '.late' : ''}`, {}, value));
     const due = dueOf(item);
@@ -672,7 +625,7 @@ export function startApp({ store, sync, blobs, extras }) {
     if (!desktop.matches && ui.client !== null) { ui.filter = ui.client || NO_CLIENT; ui.client = null; }
     $('app').classList.toggle('memo', ui.view === '메모');
     $('app').classList.toggle('today', ui.view === '오늘' && ui.day === today);
-    const screen = { 오늘: todayScreen, 업무: workScreen, 생활: lifeScreen, 메모: memo.screen, 캘린더: calendarScreen }[ui.view];
+    const screen = { 오늘: todayScreen, 업무: workScreen, 생활: lifeScreen, 메모: memo.screen }[ui.view];
     replace($('main'), screen(items, state));
     replace($('side'), desktop.matches ? sideMenu(items) : []);
     if (desktop.matches) detailPanel(items); else replace($('detail'));
@@ -749,11 +702,102 @@ export function startApp({ store, sync, blobs, extras }) {
         h('div.body', {}, content)));
   }
 
+  /* ---------- 거래처 이름 바꾸기·합치기 (design/MEMO2.md E) ---------- */
+  const clientRows = () => clientCounts(store.items(), store.memos());
+  function openRename(from) {
+    memo.flush();
+    ui.rename = { from, to: '' };
+    ui.sheet = null;
+    renderLayer();
+  }
+  const closeRename = () => { ui.rename = null; renderLayer(); };
+  // 할 일 문서와 메모 문서를 각각 한 번에 쓴다. 메모를 못 쓰면 할 일도 되돌린다.
+  function writeClients(items, memos) {
+    const before = store.load();
+    store.putAll(items);
+    try {
+      store.putMemos(memos);
+    } catch (error) {
+      if (items.length) store.save(before);
+      throw error;
+    }
+    sync.schedule();
+  }
+  const moveClient = (from, to) => {
+    if (ui.memoClient === from) ui.memoClient = to;
+    if (ui.filter === from) ui.filter = to;
+    if (ui.client === from) ui.client = to;
+  };
+  const applyRename = guard(() => {
+    const { from } = ui.rename;
+    const to = ui.rename.to.trim();
+    if (!to || to === from) return;
+    memo.flush();
+    const oldItems = store.items();
+    const oldMemos = store.memos();
+    const items = renameClient(oldItems, from, to);
+    const memos = renameClient(oldMemos, from, to);
+    writeClients(items, memos);
+    moveClient(from, to);
+    ui.rename = null;
+    render();
+    // 바꾼 것만, 지금도 새 이름이면 옛 이름으로
+    const restore = (changed, was, now) => changed.flatMap((r) => {
+      const current = now.find((x) => x.id === r.id);
+      if (!current || current.deleted || String(current.client ?? '').trim() !== to) return [];
+      return [{ ...current, client: was.find((x) => x.id === r.id).client, updatedAt: stampAfter(current, Date.now()) }];
+    });
+    toast('거래처 이름을 바꿨어요', guard(() => {
+      memo.flush();
+      writeClients(restore(items, oldItems, store.items()), restore(memos, oldMemos, store.memos()));
+      moveClient(to, from);
+      toast('되돌렸습니다');
+      render();
+    }));
+  });
+  // 받침이 있으면 '으로'(ㄹ 제외), 없으면 '로'
+  const ro = (word) => {
+    const code = word.charCodeAt(word.length - 1) - 0xac00;
+    if (code >= 0 && code <= 11171) return code % 28 && code % 28 !== 8 ? '으로' : '로';
+    return /[036]$/.test(word) ? '으로' : '로';
+  };
+  function renameSheet() {
+    const r = ui.rename;
+    const all = clientRows();
+    const mine = all.find((c) => c.name === r.from) ?? { tasks: 0, memos: 0 };
+    const note = h('div.help', { role: 'status' });
+    const ok = h('button.tbtn', { type: 'button', 'data-k': 'rn-ok', onclick: applyRename }, '바꾸기');
+    const paint = () => {
+      const to = r.to.trim();
+      const same = !to || to === r.from;
+      ok.disabled = same;
+      note.textContent = same ? `할 일 ${mine.tasks}개, 메모 ${mine.memos}개에 쓰인 이름이에요.`
+        : `할 일 ${mine.tasks}개, 메모 ${mine.memos}개를 "${to}"${ro(to)} 바꿉니다.${all.some((c) => c.name === to) ? ' 이미 있는 이름이라 하나로 합쳐집니다.' : ''}`;
+    };
+    paint();
+    return h('div.shade', { onclick: (e) => { if (e.target === e.currentTarget && !r.to) closeRename(); } },
+      h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '거래처 이름 바꾸기' },
+        h('div.sh', {}, h('button.tbtn', { type: 'button', 'data-k': 'rn-cancel', onclick: closeRename }, '취소'), h('b', {}, '거래처 이름 바꾸기'), ok),
+        h('div.body', {},
+          field('지금 이름', h('div.in', {}, r.from)),
+          field('새 이름', h('input.in', {
+            type: 'text', 'data-k': 'rn-to', 'aria-label': '새 이름', placeholder: '새 이름', value: r.to,
+            oninput: (e) => { r.to = e.target.value; paint(); },
+          }), h('div.opts', {}, all.filter((c) => c.name !== r.from).map((c) => toggleButton(`rn-${c.name}`, c.name, r.to === c.name, () => { r.to = c.name; renderLayer(); })))),
+          note)));
+  }
+  function clientField() {
+    const all = clientRows();
+    return all.length > 0 && field('거래처 이름 관리', all.map((c) => h('button.crow', { type: 'button', 'data-k': `cl-${c.name}`, onclick: () => openRename(c.name) },
+      h('span', {}, c.name), h('small', {}, `할 일 ${c.tasks}, 메모 ${c.memos}`))));
+  }
+
   /* ---------- 설정 ---------- */
   function openSettings() {
     const cfg = store.config();
     memo.flush();
     ui.sheet = null;
+    ui.rename = null;
     ui.settings = { token: '', path: cfg.path, device: cfg.device, result: null };
     ui.toast = null;
     renderToast();
@@ -823,7 +867,7 @@ export function startApp({ store, sync, blobs, extras }) {
       if (box.state === 'error' || box.state === '') {
         return field(label, h('div.cap', {}, busy ? '불러오는 중' : '일정을 불러오지 못했어요'), !busy && refreshButton('다시 시도'));
       }
-      return field(label, h('div.cap', {}, '아직 일정 파일이 없어요. PC에서 설치 안내(gcal 폴더의 README)대로 Apps Script를 설치하면 캘린더와 오늘 화면에 일정이 보여요. 일정은 고치지 않아요.'), refreshButton('새로고침'));
+      return field(label, h('div.cap', {}, '아직 일정 파일이 없어요. PC에서 설치 안내(gcal 폴더의 README)대로 Apps Script를 설치하면 오늘 화면에 일정이 보여요. 일정은 고치지 않아요.'), refreshButton('새로고침'));
     }
     const choices = store.shared().calendars ?? {};
     const calendars = calendarsOf(box.doc);
@@ -858,6 +902,7 @@ export function startApp({ store, sync, blobs, extras }) {
             type: 'button', role: 'switch', 'aria-checked': String(store.quoteOn()), 'data-k': 'set-quote', onclick: () => share({ quote: !store.quoteOn() }),
           }, h('span', {}, '오늘의 한마디'), h('i'))),
           googleField(),
+          clientField(),
           field(saved ? 'GitHub 토큰, 저장됨' : 'GitHub 토큰',
             input('token', { type: 'password', label: 'GitHub 토큰', placeholder: saved ? '새 토큰으로 바꿀 때만 입력' : '토큰 붙여넣기' }),
             h('div.two', {},
@@ -879,7 +924,7 @@ export function startApp({ store, sync, blobs, extras }) {
     const layer = $('layer');
     const scroller = () => layer.querySelector('.body');
     const top = scroller()?.scrollTop ?? 0;
-    replace(layer, ui.settings ? settings() : ui.sheet ? sheet() : null);
+    replace(layer, ui.rename ? renameSheet() : ui.settings ? settings() : ui.sheet ? sheet() : null);
     if (scroller()) scroller().scrollTop = top;
   }
   function renderToast() {
@@ -894,9 +939,9 @@ export function startApp({ store, sync, blobs, extras }) {
   }
   // 동기화로 바뀐 내용은 목록만 다시 그린다(입력 중인 시트는 건드리지 않는다).
   function refresh() {
-    if (composing) { waiting = true; return; }
+    if (composing || weekBox.busy()) { waiting = true; return; } // 달력을 끄는 중에 다시 그리면 끊긴다
     renderMain();
-    if (ui.settings) renderLayer();
+    if (ui.settings && !ui.rename) renderLayer();
   }
 
   addEventListener('compositionstart', () => { composing = true; });
@@ -921,7 +966,7 @@ export function startApp({ store, sync, blobs, extras }) {
   $('main').addEventListener('scroll', onScroll, { passive: true });
   addEventListener('keydown', (e) => {
     const typing = e.target.closest?.('input, textarea');
-    const free = !ui.sheet && !ui.settings && !attach.isOpen();
+    const free = !ui.sheet && !ui.settings && !ui.rename && !attach.isOpen();
     if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && free && !typing) {
       e.preventDefault();
       plus();
@@ -933,8 +978,11 @@ export function startApp({ store, sync, blobs, extras }) {
       return;
     }
     if (e.key !== 'Escape' || e.isComposing) return;
+    // 안드로이드 뒤로 가기: 한글 조합 중이면 먼저 끝내야 닫힌 화면이 다시 그려진다.
+    if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
     if (attach.isOpen()) return attach.close();
-    if (ui.sheet) ui.sheet = null;
+    if (ui.rename) ui.rename = null;
+    else if (ui.sheet) ui.sheet = null;
     else if (ui.settings) ui.settings = null;
     else if (memo.isOpen()) return memo.close();
     else ui.selected = null;
@@ -955,34 +1003,53 @@ export function startApp({ store, sync, blobs, extras }) {
     const list = [...(e.clipboardData?.files ?? [])];
     if (!list.length) return;
     e.preventDefault();
+    if (!ui.sheet && !ui.rename && memo.pastePhotos(list)) return;
     addToOpen(list);
   });
-  // Ctrl+P도 같은 모양으로 인쇄한다(오늘·날짜·캘린더 화면).
+  // Ctrl+P도 같은 모양으로 인쇄한다(오늘·날짜 화면).
   addEventListener('beforeprint', guard(() => {
-    const date = !ui.sheet && !ui.settings && printDate();
+    const date = !ui.sheet && !ui.settings && !ui.rename && printDate();
     fillPrint(date ? printData(date) : null);
   }));
   // 안드로이드 위젯에서 들어오는 신호
   addEventListener('todo:add', (e) => {
     e.preventDefault();
-    if (ui.sheet || ui.settings) return;
+    if (ui.sheet || ui.settings || ui.rename) return;
     memo.close();
     openAdd();
   });
   addEventListener('todo:today', (e) => {
     e.preventDefault();
-    if (!ui.sheet && !ui.settings) go('오늘');
+    if (!ui.sheet && !ui.settings && !ui.rename) go('오늘');
   });
 
   function tick() {
     const now = localDate();
     if (now === today) return;
-    if (ui.date === today) Object.assign(ui, { date: now, month: now.slice(0, 7) });
     if (ui.day === today) ui.day = now;
     today = now;
     refresh();
   }
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') memo.flush(); tick(); sync.poll(); });
+  // 뒤에 두었다가 다시 열면 첫 화면(오늘 날짜)부터. 쓰던 것이 있으면 그대로 둔다.
+  let away = null;
+  let pickedAt = 0;
+  addEventListener('click', (e) => {
+    if (e.target.type === 'file' || e.target.closest?.('[data-k^="fm-"]')) pickedAt = Date.now();
+  }, true);
+  const inUse = () => !!(ui.sheet || ui.settings || ui.rename || memo.isOpen() || attach.isOpen() || ui.query
+    || document.activeElement?.matches('input, textarea'));
+  addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      memo.flush();
+      away = { at: Date.now(), day: today };
+      tick();
+    } else {
+      tick();
+      if (shouldReopen(away, { now: Date.now(), today, busy: inUse(), pickedAt })) go(store.startView());
+      away = null;
+    }
+    sync.poll();
+  });
   addEventListener('pagehide', () => memo.flush());
   addEventListener('online', () => { sync.sync(); refresh(); });
   addEventListener('offline', refresh);
@@ -993,5 +1060,5 @@ export function startApp({ store, sync, blobs, extras }) {
 
   render();
   sync.sync();
-  return { refresh, busy: () => !!(ui.sheet || ui.settings || memo.isOpen()) };
+  return { refresh, busy: () => !!(ui.sheet || ui.settings || ui.rename || memo.isOpen()) };
 }

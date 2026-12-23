@@ -1,6 +1,6 @@
 // 앱 파일만 캐시한다(api.github.com 요청은 건드리지 않는다). 네트워크 우선이라 새 버전이 바로 반영된다.
 // 앱 파일을 바꿔 배포할 때 VERSION을 올린다.
-const VERSION = 'todo-shell-v7';
+const VERSION = 'todo-shell-v8';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
@@ -11,6 +11,7 @@ const SHELL = [
   './src/core/attach.js', './src/core/companion.js', './src/core/gcal.js', './src/core/holidays.js', './src/core/memos.js',
   './src/storage/blobs.js', './src/sync/extras.js',
   './src/core/quotes.js', './src/ui/print.js',
+  './src/core/expand.js', './src/core/reopen.js', './src/ui/weekbox.js',
 ];
 const SHELL_URLS = new Set(SHELL.map((p) => new URL(p, self.location).href));
 

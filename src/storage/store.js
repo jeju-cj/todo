@@ -7,7 +7,7 @@ export const KEYS = {
   device: 'jejucj.todo.device',
 };
 export const DEFAULT_PATH = 'todos.json';
-export const START_VIEWS = ['오늘', '업무', '생활', '메모', '캘린더'];
+export const START_VIEWS = ['오늘', '업무', '생활', '메모'];
 // 파일 경로마다 따로 두는 메모·공유 설정·구글 일정·첨부 상태
 const BOXES = {
   memos: () => ({ doc: { schema: 1, updatedAt: 0, memos: [] }, pending: {}, base: {}, rev: 0, sha: null, etag: null }),
@@ -55,6 +55,29 @@ export function createStore(storage) {
       b.pending[memo.id] = ++b.rev;
       b.doc.updatedAt = now;
       saveBox('memos', b);
+    },
+    // 여러 건을 한 번에 읽고 한 번에 쓴다(거래처 이름 바꾸기).
+    putMemos(list, now = Date.now()) {
+      if (!list.length) return;
+      const b = box('memos');
+      for (const memo of list) {
+        const i = b.doc.memos.findIndex((m) => m.id === memo.id);
+        if (i < 0) b.doc.memos.push(memo); else b.doc.memos[i] = memo;
+        b.pending[memo.id] = ++b.rev;
+      }
+      b.doc.updatedAt = now;
+      saveBox('memos', b);
+    },
+    putAll(list, now = Date.now()) {
+      if (!list.length) return;
+      const state = load();
+      for (const item of list) {
+        const i = state.doc.items.findIndex((t) => t.id === item.id);
+        if (i < 0) state.doc.items.push(item); else state.doc.items[i] = item;
+        state.pending[item.id] = ++state.rev;
+      }
+      state.doc.updatedAt = now;
+      save(state);
     },
     quoteOn: () => shared().quote !== false,
     startView: () => (START_VIEWS.includes(shared().startView) ? shared().startView : START_VIEWS[0]),

@@ -48,11 +48,13 @@
 - `todos.json` 항목에 늘어난 선택 필드: `attachments`(아래), `memoId`(원래 메모). 기존 필드는 그대로.
 - `memos.json`: `{schema, updatedAt, memos:[{id, title, body, date, client, attachments, createdAt, updatedAt, deleted, source}]}`
   - `date`는 `YYYY-MM-DD` 또는 null. `body`는 글자 그대로, 줄 앞 `## ` = 소제목, `- [ ] `·`- [x] ` = 체크.
+  - 줄 전체가 `![사진](att:<첨부id>)`이면 본문 사진, 체크 줄 끝 `[→할 일](task:<id>)`는 보낸 표시. 지우거나 바꾸지 말 것.
+  - 선택 필드 `kind`(`consult`·`meeting`·`idea`), `pinnedAt`(ms 또는 null).
   - 고칠 때 `updatedAt`(ms)을 더 크게, 삭제는 `deleted: true`. 새 `id`는 겹치지 않는 문자열(영문·숫자·`-`).
   - 앱과 채팅이 동시에 고치면 진 쪽이 제목에 `(충돌 사본)`이 붙은 새 메모로 남는다.
 - `attachments`: `[{id, name, type, size, path, addedAt, at, deleted}]`, 파일은 `files/<항목 id>/<첨부 id>.<확장자>`.
   채팅은 첨부를 만들지 않아도 된다. 배열은 그대로 보존할 것.
-- `settings.json`: `{schema, updatedAt, startView: "오늘"|"업무"|"생활"|"메모"|"캘린더", quote: true|false, calendars: {달력id: 켬}}`
+- `settings.json`: `{schema, updatedAt, startView: "오늘"|"업무"|"생활"|"메모", quote: true|false, calendars: {달력id: 켬}}`
 - `gcal.json`(Apps Script가 만듦, 읽기 전용): `{schema, updatedAt, calendars:[{id,name}], events:[{id,title,start,end,allDay,location,calendarId,calendar}]}`
   `start`·`end`는 `YYYY-MM-DD`(종일, end 포함) 또는 `YYYY-MM-DDTHH:mm`(한국 시간). 설치는 `..\gcal\README.md`.
 
@@ -61,12 +63,16 @@
 `briefing\briefing.js`에도 같은 표가 있다(`node briefing/test.js`가 같은지 확인).
 
 ## 동작
-- 메모 탭: 자동 저장(1초), 검색, 거래처별, 메모에서 할 일 만들기.
+- 메모 탭: 자동 저장(1초), 거래처별, 메모에서 할 일 만들기. 규칙은 `design\MEMO2.md`.
+  - 본문 사진: 도구줄의 갤러리·카메라 버튼(PC는 둘 다 파일 창, 붙여넣기 가능). 메모당 20장, 첨부 5개와 따로 센다.
+  - 템플릿(상담·회의록·아이디어), 고정(핀), 할 일로 보낸 줄 표시, 여러 단어 검색(모두 포함).
+  - 거래처 이름 바꾸기·합치기: 메모 탭에서 거래처를 고르거나 설정의 "거래처 이름 관리".
 - 첨부: 사진·PDF·문서, 파일당 10MB, 5개. 사진은 긴 변 1600px JPEG로 줄인다. 오프라인이면 대기 후 올린다.
   삭제를 저장하면 저장소의 파일도 지운다(저장소의 커밋 기록에는 남는다).
 - 출력: 오늘·날짜 화면의 프린터 버튼(PC는 Ctrl+P). A4 세로 흑백.
 - 오늘 탭: 지남·오늘·내일·이번 주. 메뉴의 오늘 숫자는 지남+오늘.
-- 주간 띠의 날짜를 누르면 그날의 마감·반복 예정만 보고, 좌우로 밀면 앞뒤 주로 간다.
+- 위 달력의 날짜를 누르면 그날 것만 본다. 아래로 끌거나 손잡이를 누르면 한 달로 펼쳐지고, 좌우로 밀면 접힘에서는 주,
+  펼침에서는 달이 바뀐다. 펼친 칸에는 공휴일 이름과 표시(업무·생활·일정·메모)가 보이며, 캘린더 탭은 없다. 펼침 상태는 기기마다 기억한다(`design\EXPAND.md`).
 - + 버튼(PC는 N 키로도)으로 추가한다. 화면 모양은 `design\GUIDE.md`(v2)를 따른다.
 - 반복 항목은 완료하면 다음 날짜로 옮겨 가며 밀린 차례는 건너뛴다. 되돌리기는 알림(5초)에서 한다.
 - 합치기는 항목 단위로 `updatedAt`이 큰 쪽. 삭제 표시는 30일 뒤 정리한다.
@@ -76,3 +82,6 @@
 - 실제 거래처·개인 데이터는 이 저장소에 넣지 않는다(`.gitignore`).
 - 토큰과 할 일은 브라우저 localStorage에 암호화 없이 저장된다. `jeju-cj.github.io`의 다른 앱과
   저장 공간을 공유하므로, 그 주소에 출처를 모르는 코드를 올리지 않는다.
+
+## 다시 열기
+뒤에 두었다가 5분 이상 지나거나 날짜가 바뀐 뒤 돌아오면 설정의 '첫 화면'(기본 오늘)과 오늘 날짜로 돌아간다. 편집·설정·메뉴가 열려 있거나 입력 중, 파일 선택·카메라에서 돌아온 경우는 그대로 둔다.

@@ -31,6 +31,10 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .hd h1{font-size:34px;font-weight:700;letter-spacing:-.8px;line-height:1.2}
 .hd p{font-size:14px;color:var(--ink2)}
 .hd .r{margin-left:auto;display:flex;align-items:center}
+/* 좁은 화면의 날짜 화면에서 큰 날짜 숫자와 '오늘로'가 두 줄로 꺾이지 않게 */
+.hd .num,.hd .r{flex:none}
+.hd .tbtn{white-space:nowrap}
+@media (max-width:359px){.hd{gap:8px;padding-left:16px;padding-right:8px}.num{font-size:60px}}
 .ib{width:44px;height:44px;flex:none;display:grid;place-items:center;color:var(--ink2)}
 .tbtn{padding:0 8px;font-size:15px;font-weight:600}
 .status{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 20px 0 26px;font-size:13px;color:var(--ink2)}
@@ -40,17 +44,50 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .rule{border-bottom:1px solid var(--ink)}
 .rule.gap{margin-top:4px}
 
-/* 주간 띠 */
-.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:6px 16px 12px;touch-action:pan-y;user-select:none}
-.week button{height:56px;min-width:0;border-radius:12px;font-size:12px;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
-.week b{font-size:16px;font-weight:500;color:var(--ink)}
-.week u{width:4px;height:4px;border-radius:2px;background:var(--ring);text-decoration:none}
-.week u.no{visibility:hidden}
-.week u.lt{background:var(--late)}
-.week .on{background:var(--ink);color:var(--on-ink)}
-.week .on b{color:var(--on-ink);font-weight:700}
-.week .on u{background:var(--on-ink)}
-.week .today:not(.on) b{font-weight:800;text-decoration:underline;text-underline-offset:4px}
+/* 오늘 화면 달력: 접힘 한 주 ↔ 펼침 한 달 (design/EXPAND.md) */
+.weekbox{padding:4px 16px 0;user-select:none;touch-action:none;touch-action:pan-down}
+.weekbox.open{touch-action:none}
+.dow,.weekbox .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dow span{height:16px;line-height:16px;font-size:12px;color:var(--ink2);text-align:center}
+.weekbox .clip{height:44px;overflow:hidden;overflow:clip}
+.weekbox .grid{grid-auto-rows:44px}
+.weekbox .grid button{width:100%;height:44px;min-width:0;justify-self:center;border-radius:12px;display:flex;flex-direction:column;align-items:center;overflow:hidden;padding-top:calc(10px - 8px * var(--p,0))}
+.weekbox b{font-size:16px;line-height:18px;font-weight:500;color:var(--ink)}
+.weekbox .second{position:relative;align-self:stretch;height:12px;flex:none}
+.weekbox u{position:absolute;top:2px;left:calc(50% - 2px);width:4px;height:4px;border-radius:2px;background:var(--ring);text-decoration:none;opacity:calc(1 - var(--p,0))}
+.weekbox u.no{visibility:hidden}
+.weekbox u.lt{background:var(--late)}
+.weekbox .nm{display:block;overflow:hidden;white-space:nowrap;font-size:10px;line-height:12px;letter-spacing:-.3px;text-align:center;color:var(--hol);opacity:var(--p,0)}
+.weekbox .mk{margin-top:3px;flex:none;opacity:var(--p,0)}
+.weekbox .grid .on{background:var(--ink);color:var(--on-ink)}
+.weekbox .on b{color:var(--on-ink);font-weight:700}
+/* .clip이 바깥 초점 테두리를 자르므로 안쪽에 그린다 */
+.weekbox .grid button:focus-visible{outline-offset:-2px}
+.weekbox .grid .on:focus-visible{outline-color:var(--on-ink);outline-offset:-4px}
+.weekbox .on u{background:var(--on-ink)}
+.weekbox .on .nm,.weekbox .on i.p{color:var(--on-ink)}
+.weekbox .on i.p,.weekbox .on i.g{background:var(--on-ink)}
+.weekbox .on i.x{box-shadow:0 0 0 1px var(--on-ink)}
+.weekbox .today:not(.on) b{font-weight:800;text-decoration:underline;text-underline-offset:4px}
+.weekbox .out{opacity:calc(1 - var(--p,0))}
+.weekbox.open .out{visibility:hidden}
+.weekbox.anim .clip{transition:height .22s ease-out}
+.weekbox.anim .grid{transition:transform .22s ease-out}
+.weekbox.anim .out,.weekbox.anim u,.weekbox.anim .nm,.weekbox.anim .mk{transition:opacity .22s ease-out}
+.weekbox.anim .grid button{transition:padding-top .22s ease-out,opacity .22s ease-out}
+.weekbox.anim .more-rows{transition:height .22s ease-out,opacity .22s ease-out}
+.weekbox .more-rows{overflow:hidden;opacity:var(--p,0)}
+.weekbox .more-rows>div{display:flow-root}
+.weekbox .legend{padding:0 10px;line-height:20px}
+.weekbox .more-rows .help{margin:6px 10px}
+.weekbox .grip{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:24px;min-height:24px}
+.grip::after{content:"";position:absolute;left:0;right:0;top:0;bottom:-20px}
+.grip i{width:36px;height:4px;border-radius:2px;background:var(--ring)}
+/* 손잡이의 넓힌 누름 영역이 바로 아래 상태 줄 버튼을 가리지 않게 */
+.weekbox~.status button,.weekbox~.stale button{position:relative}
+.cal-nav[hidden]{display:none}
+@media (min-width:760px){.weekbox .grid button{max-width:48px}}
+@media (prefers-reduced-motion:reduce){.weekbox.anim *{transition:none!important}}
 
 /* 목록 */
 h3{font-size:13px;font-weight:600;color:var(--ink2);margin:16px 26px 0;display:flex;justify-content:space-between;gap:8px}
@@ -86,29 +123,19 @@ h3.cl small{font-size:13px;color:var(--ink2);font-weight:400}
 .sort button{padding:0 8px;font-size:13px;color:var(--ink2)}
 .sort button[aria-pressed="true"]{color:var(--ink);font-weight:700}
 
-/* 달력 */
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:4px 16px 6px}
-.cal em{font-style:normal;font-size:12px;color:var(--ink2);text-align:center;padding:4px 0}
-.cal button{height:60px;min-width:0;border-radius:12px;display:flex;flex-direction:column;align-items:center;padding-top:5px;position:relative;line-height:1.3}
-.cal b{font-size:16px;font-weight:400}
-.cal .nm{font-size:10px;line-height:12px;height:12px;white-space:nowrap;letter-spacing:-.3px}
-.cal .hol,.week .hol,.week .hol b,.cal em:first-child{color:var(--hol)}
-.cal .today:not(.on) b{font-weight:800;text-decoration:underline;text-underline-offset:4px}
-.cal button.on{background:var(--ink);color:var(--on-ink)}
-.cal button.on b{font-weight:700}
-.week .hol.on,.week .hol.on b{color:var(--on-ink)}
+.dow span:first-child,.weekbox .hol b{color:var(--hol)}
+.weekbox .hol.on b{color:var(--on-ink)}
+
+/* 달력 표시와 범례: 지남, 업무, 일정, 생활·예정, 메모 */
 .mk{display:flex;gap:3px;height:9px;align-items:center;justify-content:center}
-.cal .mk{position:absolute;bottom:5px;left:0;right:0}
-.cal i,.legend i{width:6px;height:6px;border-radius:3px;flex:none}
+.mk i,.legend i{width:6px;height:6px;border-radius:3px;flex:none}
 i.w{background:currentColor}
 i.f{border:1.3px solid currentColor}
 i.x{background:var(--late)}
-.cal i.p,.legend i.p{width:7px;height:2px;border-radius:0;background:var(--ring)}
-.cal i.g,.legend i.g{width:2.5px;height:9px;border-radius:1px;background:var(--gc)}
-.cal i.sq,.legend i.sq{border:1.3px solid currentColor;border-radius:0;transform:rotate(45deg)}
-.cal button.on .g{background:var(--on-ink)}
-.cal button.on .x{box-shadow:0 0 0 1px var(--on-ink)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--ink2);padding:0 26px 10px}
+.mk i.p,.legend i.p{width:7px;height:2px;border-radius:0;background:var(--ring)}
+.mk i.g,.legend i.g{width:2.5px;height:9px;border-radius:1px;background:var(--gc)}
+.mk i.sq,.legend i.sq{border:1.3px solid currentColor;border-radius:0;transform:rotate(45deg)}
+.legend{display:flex;flex-wrap:wrap;column-gap:10px;font-size:12px;color:var(--ink2)}
 .legend span{display:flex;align-items:center;gap:5px}
 
 /* 탭, + 버튼, 토스트 */
@@ -182,8 +209,6 @@ div.in{display:flex;align-items:center;white-space:pre-wrap}
   #app{grid-template-columns:230px minmax(0,1fr) 340px}
   #detail,#detail.open{grid-area:1/3;display:block;position:static;width:auto;box-shadow:none;border-left:1px solid var(--line);padding:24px 0;overflow-y:auto}
   .dh .tbtn{display:none}
-  .cal{padding:4px 0 6px}
-  .cal button{height:74px}
 }
 
 /* 첨부 */
@@ -306,7 +331,43 @@ textarea.in.tall{height:160px}
 .tool button{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 8px;font-size:14px}
 .tool svg.i{width:20px;height:20px}
 .tool .make{margin-left:auto;background:var(--ink);color:var(--on-ink);border-radius:12px;padding:0 14px;font-weight:700}
+.tool .lb{white-space:nowrap}
+.tool .make{white-space:nowrap}
+@media (max-width:399px){.tool{padding:6px 8px}.tool .lb{display:none}}
+@media (max-width:359px){.tool{gap:0;padding:6px 4px}.tool .make{padding:0 8px;font-size:13px}}
+/* 본문 사진 */
+.ph{position:relative;margin:8px 0;border-radius:10px;overflow:hidden;background:var(--bg2)}
+.ph-open{width:100%;display:block;min-height:96px}
+.ph img{display:block;width:100%;max-height:320px;object-fit:contain}
+.ph img:not([src]){visibility:hidden}
+.ph.none{min-height:96px}
+.ph .rm{position:absolute;top:0;right:0;width:44px;height:44px;display:grid;place-items:center}
+.ph .rm span{width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.65);color:#fff;display:grid;place-items:center}
+.ph .rm svg.i{width:14px;height:14px;stroke-width:2.4}
+.ph .ov{position:absolute;inset:0;background:rgba(0,0,0,.55);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:700;text-align:center;pointer-events:none}
+.ph .pb{position:absolute;left:8px;right:8px;bottom:8px;height:3px;background:#fff;animation:blink 1s infinite alternate}
+.ph .no-file{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink2);pointer-events:none}
+.ph-gone{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:13px;color:var(--ink2)}
+.ph-line{display:block;margin-left:auto;padding:0 8px;font-size:13px;color:var(--ink2);text-decoration:underline;text-underline-offset:3px}
+.tail{display:block;width:100%;height:44px}
+/* 템플릿, 보낸 줄, 고정 */
+.tpl{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px}
+.tpl[hidden]{display:none}
+.tpl span{font-size:13px;color:var(--ink2);padding-right:6px}
+.tpl button{padding:0 9px;font-size:15px;font-weight:600}
+.ln .sent{flex:none;padding:0 4px;font-size:13px;color:var(--ink2);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.edtop .r{display:flex}
+.pin[aria-pressed="true"] svg.i{fill:currentColor}
+.tx b svg.i{width:13px;height:13px;fill:currentColor;margin-right:4px;vertical-align:-1px}
+.tx .pre{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;color:var(--ink2);white-space:pre-line}
+.rename-link{display:block;margin:0 14px 0 auto;padding:0 8px;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+.sheet .tbtn:disabled{color:var(--ink3);opacity:1}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;border-top:1px solid var(--line);font-size:15px;text-align:left}
+.crow small{font-size:13px;color:var(--ink2);flex:none}
+.crow:first-of-type{border-top:0}
+
 @media (min-width:760px){
+  .ph img{max-height:480px}
   .th{width:88px;height:88px}
   .menu{border-radius:20px}
   .shade.bottom{align-items:center}
@@ -330,7 +391,6 @@ textarea.in.tall{height:160px}
 #app.today #main>*{flex:none}
 @media (max-width:759px){#app.today #main{min-height:100vh;min-height:100dvh}}
 @media (min-width:760px){#app.today #main{padding-bottom:88px}}
-h3 button{margin:-14px 0;color:var(--ink2)}
 
 /* 출력 */
 #print{display:none}
@@ -364,5 +424,7 @@ h3 button{margin:-14px 0;color:var(--ink2)}
   .pr-write{flex:1 1 0;min-height:42mm;display:flex;flex-direction:column;overflow:hidden}
   .pr-lines{flex:1 1 0;overflow:hidden;min-height:34mm}
   .pr-lines i{display:block;height:8.5mm;border-bottom:1px solid #999}
-  .pr footer{border-top:1px solid #000;padding-top:2mm;font-size:9pt;text-align:center;break-inside:avoid}
+  .pr footer{border-top:1px solid #000;padding-top:2mm;font-size:10pt;text-align:center;break-inside:avoid}
+  .pr footer>div{width:fit-content;max-width:100%;margin:0 auto;font-weight:700;line-height:1.6}
+  .pr footer small{font-size:8.5pt;font-weight:400;text-align:right}
 }

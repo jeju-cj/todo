@@ -1,8 +1,7 @@
 // todos.json 밖의 것: memos.json, settings.json, gcal.json(읽기만), 첨부 파일.
 import { isFilePath, liveAttachments } from '../core/attach.js';
 import { companion } from '../core/companion.js';
-import { mergeMemos } from '../core/memos.js';
-import { purge } from '../core/merge.js';
+import { mergeMemos, photoIds, purgeMemos } from '../core/memos.js';
 import { pull, push, removeFile, SyncError, upload } from './github.js';
 
 const RETRIES = 3;
@@ -73,7 +72,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       const b = store.box('memos', cfg.path);
       const count = Object.keys(b.pending).length;
       if (!count) break;
-      const doc = { ...b.doc, updatedAt: now(), memos: purge(b.doc.memos, now()) };
+      const doc = { ...b.doc, updatedAt: now(), memos: purgeMemos(b.doc.memos, now()) };
       const res = await push(fetchFn, { ...cfg, path, sha: b.sha, doc, message: `todo: 메모 ${count}건 수정${cfg.device ? ` (${cfg.device})` : ''}` });
       if (res.type === 'ok') {
         const latest = store.box('memos', cfg.path);
@@ -128,9 +127,11 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
 
   // 지운 첨부와 지운 항목의 첨부 파일을 저장소에서도 지운다.
   async function removals(cfg) {
+    // 충돌 사본처럼 다른 메모의 본문이 아직 보여 주는 사진은 지우지 않는다.
+    const shown = new Set(store.box('memos', cfg.path).doc.memos.filter((m) => !m.deleted).flatMap(photoIds));
     for (const record of records(cfg)) {
       for (const att of Array.isArray(record.attachments) ? record.attachments : []) {
-        if (!att.deleted && !record.deleted) continue;
+        if ((!att.deleted && !record.deleted) || shown.has(att.id)) continue;
         const since = att.deleted ? att.at : record.updatedAt;
         const b = store.box('files', cfg.path);
         if (b.removed[att.path] || !isFilePath(att.path, cfg.path) || now() - (since || 0) < UNDO_MS) continue;

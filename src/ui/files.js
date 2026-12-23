@@ -6,8 +6,8 @@ import { toBase64 } from '../sync/extras.js';
 const inApp = () => /TodoApp\//.test(navigator.userAgent); // 안드로이드 앱 화면
 
 // 사진은 긴 변 1600px JPEG로 줄인다(위치 정보도 함께 지워진다). 읽지 못하면 원본.
-async function shrink(file) {
-  if (!isPhoto(file)) return file;
+async function shrink(file, image = false) {
+  if (!image && !isPhoto(file)) return file;
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
@@ -37,6 +37,21 @@ export async function prepare(list, have) {
     if (problem) messages.push(problem); else files.push(small);
   }
   return { files, messages };
+}
+
+// 본문 사진: 줄일 수 있는 그림은 photos, 못 줄이는 것(HEIC 등)은 others(첨부로)
+export async function preparePhotos(list) {
+  const photos = [];
+  const others = [];
+  const messages = [];
+  for (const raw of list) {
+    const file = extOf(raw.name) ? raw : new File([raw], `붙여넣은 사진.${raw.type.split('/')[1] || 'png'}`, { type: raw.type });
+    const small = await shrink(file, raw.type.startsWith('image/'));
+    if (small === file) { others.push(file); continue; }
+    const problem = tooBig(small.name, small.size);
+    if (problem) messages.push(problem); else photos.push(small);
+  }
+  return { photos, others, messages };
 }
 
 export function createFiles({ store, blobs }) {

@@ -65,7 +65,7 @@ export function groupByClient(items) {
   })).filter((g) => g.items.length);
 }
 
-// 캘린더 하루: real = 그날이 마감인 항목(오늘이면 오늘 완료 포함), plan = 반복 예정
+// 달력 하루: real = 그날이 마감인 항목(오늘이면 오늘 완료 포함), plan = 반복 예정
 export function onDay(items, date, today) {
   const list = alive(items).sort(compareItems);
   const real = list.filter((t) => dueOf(t) === date || (date === today && doneToday(t, today)));
