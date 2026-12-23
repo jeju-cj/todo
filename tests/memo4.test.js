@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createUndo } from '../src/core/history.js';
+import { createUndo, pickVersions } from '../src/core/history.js';
+import { fileAt, listCommits } from '../src/sync/github.js';
 import { isEmptyMemo, linkable, linkedMemos, linksOfMemo, moveLine, parseBody, serializeBody, unlinkPatches } from '../src/core/memos.js';
 import { planImport } from '../src/core/backup.js';
 
@@ -72,4 +73,36 @@ test('백업 가져오기: links의 틀린 값은 버린다', () => {
   const backup = { memos: [m('a', { links: ['b', 3, '../x'] }), m('f', { links: 'b' })] };
   const { add } = planImport([], backup, { dataPath: 'todos.json' });
   assert.deepEqual(add.map((x) => x.links), [['b'], undefined]);
+});
+
+const snapAt = (at, body) => ({ at, memo: body === null ? null : { title: 't', body, date: null, client: '' } });
+
+test('이전 버전: 내용이 바뀐 시점만, 지금 내용은 빼고', () => {
+  const snapshots = [snapAt(60, '지금'), snapAt(50, 'B'), snapAt(40, 'B'), snapAt(30, null), snapAt(20, 'A'), snapAt(10, null)];
+  const out = pickVersions(snapshots, { title: 't', body: '지금', date: null, client: '' });
+  assert.deepEqual(out.map((v) => [v.at, v.body]), [[40, 'B'], [20, 'A']]);
+  assert.deepEqual(Object.keys(out[0]), ['at', 'title', 'body', 'date', 'client']);
+});
+
+const reply = (status, body) => ({ status, json: async () => body });
+
+test('커밋 목록: 20개씩, 시각은 ms', async () => {
+  let seen;
+  const out = await listCommits(async (url, init) => {
+    seen = [url, init.headers.Authorization];
+    return reply(200, [{ sha: 'abc', commit: { committer: { date: '2026-12-22T08:40:00Z' } } }]);
+  }, { token: 't', path: 'memos.json', page: 2 });
+  assert.deepEqual(seen, ['https://api.github.com/repos/jeju-cj/todo-data/commits?path=memos.json&per_page=20&page=2', 'Bearer t']);
+  assert.deepEqual(out, [{ sha: 'abc', at: Date.parse('2026-12-22T08:40:00Z') }]);
+});
+
+test('특정 시점 파일: 없거나 깨졌으면 null, 권한 오류는 던진다', async () => {
+  let seen;
+  const get = (res) => fileAt(async (url, init) => { seen = [url, init.headers.Accept]; return res; }, { token: 't', path: 'memos.json', ref: 'abc' });
+  assert.deepEqual(await get(reply(200, { memos: [] })), { memos: [] });
+  assert.ok(seen[0].endsWith('/contents/memos.json?ref=abc'));
+  assert.equal(seen[1], 'application/vnd.github.raw+json');
+  assert.equal(await get(reply(404)), null);
+  assert.equal(await get({ status: 200, json: async () => { throw new SyntaxError(); } }), null);
+  await assert.rejects(get(reply(401)), (e) => e.kind === 'auth');
 });

@@ -38,3 +38,14 @@ export function createUndo(initial, { limit = 100 } = {}) {
     },
   };
 }
+
+const FIELDS = ['title', 'body', 'date', 'client'];
+const differs = (a, b) => FIELDS.some((k) => (a[k] ?? '') !== (b[k] ?? ''));
+
+// snapshots: [{at, memo|null}] 새것부터. 바로 더 옛것과 달라진 시점만, 지금 내용과 같은 것은 뺀다.
+export function pickVersions(snapshots, current) {
+  const found = snapshots.filter((s) => s.memo);
+  return found
+    .filter((s, i) => (!found[i + 1] || differs(s.memo, found[i + 1].memo)) && differs(s.memo, current))
+    .map(({ at, memo }) => ({ at, title: memo.title ?? '', body: memo.body ?? '', date: memo.date ?? null, client: memo.client ?? '' }));
+}

@@ -108,3 +108,17 @@ export async function removeFile(fetchFn, { token, path, message }) {
   });
   if (res.status !== 200 && res.status !== 404) throw fail(res.status);
 }
+
+// 지난 버전 보기(읽기만)
+export async function listCommits(fetchFn, { token, path, page = 1 }) {
+  const url = `${REPO_URL.replace('/contents/', '')}/commits?path=${encodeURIComponent(path)}&per_page=20&page=${page}`;
+  const res = await request(fetchFn, url, { token });
+  if (res.status !== 200) throw fail(res.status);
+  return (await res.json()).map((c) => ({ sha: c.sha, at: Date.parse(c.commit.committer.date) }));
+}
+export async function fileAt(fetchFn, { token, path, ref }) {
+  const res = await request(fetchFn, `${REPO_URL}${path}?ref=${ref}`, { token, headers: { Accept: 'application/vnd.github.raw+json' }, timeout: 120000 });
+  if (res.status === 404) return null;
+  if (res.status !== 200) throw fail(res.status);
+  try { return await res.json(); } catch { return null; }
+}

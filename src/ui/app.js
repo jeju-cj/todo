@@ -1110,6 +1110,7 @@ export function startApp({ store, sync, blobs, extras }) {
     ui.view === '메모' && ui.trash && 'trash',
     desktop.matches && !wide.matches && ui.view !== '메모' && alive(store.items()).some((t) => t.id === ui.selected) && 'detail',
     !wide.matches && memo.isOpen() && 'editor',
+    memo.viewing() && 'version',
     ui.settings && 'settings',
     themer.isOpen() && 'themer',
     ui.rename && 'rename',
@@ -1121,6 +1122,7 @@ export function startApp({ store, sync, blobs, extras }) {
     if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
     const top = layers().at(-1);
     if (top === 'over') return attach.close();
+    if (top === 'version') return memo.closeVersion();
     if (top === 'editor') return memo.close();
     if (top === 'themer') return closeThemer();
     if (top === 'rename') ui.rename = null;

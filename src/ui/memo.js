@@ -8,10 +8,12 @@ import {
   serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, unlinkPatches, wipeMemo,
 } from '../core/memos.js';
 import { localDate } from '../core/dates.js';
-import { createUndo } from '../core/history.js';
+import { createUndo, pickVersions } from '../core/history.js';
+import { companion } from '../core/companion.js';
+import { fileAt, listCommits } from '../sync/github.js';
 import { stampAfter } from '../core/items.js';
 import { h, icon, replace } from './dom.js';
-import { longDate, monthDay, shortDate } from './format.js';
+import { clock, longDate, monthDay, shortDate } from './format.js';
 import { preparePhotos } from './files.js';
 import { enterEditor, leaveEditor } from './motion.js';
 
@@ -469,6 +471,104 @@ export function createMemoUi(ctx) {
       h('b', {}, titleOf(x)), h('span.ex', {}, back ? '나를 연결한 메모' : `${shortDate(shownDate(x), ctx.today())}, ${x.client || NO_CLIENT}`)),
     h('button.ib', { type: 'button', 'data-k': `ln-off-${x.id}`, 'aria-label': `연결 끊기: ${titleOf(x)}`, onclick: () => unlink(x.id) }, icon('x')));
 
+  /* ---------- 이전 버전 ---------- */
+  const when = (at) => `${monthDay(localDate(new Date(at)))} ${clock(at)}`;
+  const lineCount = (body) => parseBody(body).filter((l) => l.type === 'photo' || l.text.trim()).length;
+  function pickVersion() {
+    const { token, path } = store.config();
+    if (!token) return toast('동기화를 켜면 볼 수 있어요');
+    if (!navigator.onLine) return toast('연결되면 볼 수 있어요');
+    persist();
+    const id = ed.id;
+    const file = companion(path, 'memos');
+    const box = h('div.linkpick');
+    const snapshots = [];
+    let page = 0;
+    // 창을 닫았거나 다른 메모를 열었으면 늦게 온 응답은 버린다.
+    const stale = () => ed?.id !== id || !box.isConnected;
+    async function load() {
+      page += 1;
+      replace(box, h('p', {}, '불러오는 중'));
+      try {
+        const get = (...args) => fetch(...args);
+        const commits = await listCommits(get, { token, path: file, page });
+        for (let i = 0; i < commits.length; i += 4) {
+          const docs = await Promise.all(commits.slice(i, i + 4).map((c) => fileAt(get, { token, path: file, ref: c.sha })));
+          if (stale()) return;
+          docs.forEach((doc, k) => {
+            const memo = Array.isArray(doc?.memos) ? doc.memos.find((m) => m?.id === id && (!m.deleted || m.trashedAt)) : null;
+            snapshots.push({ at: commits[i + k].at, memo: memo ?? null });
+          });
+        }
+        if (stale()) return;
+        const found = pickVersions(snapshots, value());
+        replace(box, found.map((v, k) => h('button', { type: 'button', 'data-k': `vr-${k}`, onclick: () => showVersion(v) },
+          h('span', {}, when(v.at)), h('small', {}, `${lineCount(v.body)}줄`))),
+        !found.length && h('p', {}, '이전 버전이 없어요'),
+        commits.length === 20 && h('button', { type: 'button', 'data-k': 'vr-more', onclick: load }, '더 보기'));
+      } catch (error) {
+        if (!stale()) replace(box, h('p', {}, error.message));
+      }
+    }
+    attach.sheetMenu('이전 버전', '동기화한 기록에서 불러와요', [], box);
+    load();
+  }
+  function showVersion(v) {
+    attach.close();
+    ed.view = v;
+    ctx.render();
+  }
+  function closeVersion() {
+    if (!ed?.view) return;
+    ed.view = null;
+    ctx.render();
+  }
+  function restoreVersion(v) {
+    const id = ed.id;
+    const put = (fields) => apply(id, (d) => { Object.assign(d, fields, { lines: parseBody(fields.body) }); delete d.body; });
+    const d = ed.draft;
+    const before = { title: d.title, body: serializeBody(d.lines), date: d.date, client: d.client };
+    ed.view = null;
+    put({ title: v.title, body: v.body, date: v.date, client: v.client });
+    ctx.render();
+    toast('지난 내용으로 되돌렸어요', guard(() => { put(before); toast('되돌렸습니다'); ctx.render(); }));
+  }
+  function copyVersion(v) {
+    const memo = createMemo({
+      title: `${titleOf(v)} (이전 버전)`, body: v.body, date: v.date, client: v.client, ...(kindOf({ kind: field('kind') }) && { kind: field('kind') }),
+    });
+    store.putMemo(memo);
+    sync.schedule();
+    open(memo.id);
+    toast('새 메모로 복사했어요');
+  }
+  function versionLine(line) {
+    if (line.type === 'photo') {
+      const found = findPhoto(line.id);
+      if (!found) return h('div.ph-gone', {}, h('span', {}, '삭제된 사진입니다'));
+      const img = h('img', { alt: line.alt, src: files.cached(line.id) });
+      if (!files.cached(line.id)) files.url(found.att).then((url) => { if (url) img.src = url; }).catch(() => {});
+      return h('div.vph', {}, img);
+    }
+    const mark = line.type === 'check' ? (line.done ? '☑ ' : '☐ ') : line.type === 'bullet' ? '• ' : '';
+    return h(`p.vl.${line.type}`, {}, `${mark}${line.text}`);
+  }
+  function versionScreen() {
+    const v = ed.view;
+    return h('div.ed', {},
+      h('div.edtop', {},
+        h('button.back.vback', { type: 'button', 'data-k': 'v-back', onclick: closeVersion }, icon('prev'), '돌아가기'),
+        h('span.ed-status', {}, '읽기 전용'), h('span.r')),
+      h('div.edbody', {},
+        h('p.cap', {}, `${when(v.at)}의 내용`),
+        h('h2.vtitle', {}, v.title || titleOf(v)),
+        h('div.meta', {}, h('span', {}, v.date ? longDate(v.date) : '날짜 없음'), h('span', {}, v.client || '거래처 없음')),
+        parseBody(v.body).map(versionLine)),
+      h('div.tool.vacts', {},
+        h('button.btn', { type: 'button', 'data-k': 'v-copy', onclick: guard(() => copyVersion(v)) }, '새 메모로 복사'),
+        h('button.btn.fill', { type: 'button', 'data-k': 'v-restore', onclick: guard(() => restoreVersion(v)) }, '이 내용으로 되돌리기')));
+  }
+
   /* ---------- 편집 화면 ---------- */
   const lineInput = (i) => $('editor').querySelector(`[data-k="ln-${i}"]`);
   function focusLine(i, at) {
@@ -612,6 +712,7 @@ export function createMemoUi(ctx) {
       if (!shared) toast('내용을 복사했습니다');
     } },
     { key: 'me-link', icon: 'link', label: '메모 연결', submenu: true, onclick: pickLink },
+    ed.exists && { key: 'me-hist', icon: 'doc', label: '이전 버전', submenu: true, onclick: pickVersion },
     !canTemplate() && { key: 'me-tpl', icon: 'note', label: '템플릿 넣기', submenu: true, onclick: templateMenu },
     { key: 'me-del', icon: 'trash', label: '휴지통으로', red: true, onclick: remove },
   ].filter(Boolean));
@@ -806,7 +907,7 @@ export function createMemoUi(ctx) {
     if (was && !ed) leaveEditor(root);
     root.classList.toggle('on', !!ed);
     const top = root.querySelector('.edbody')?.scrollTop ?? 0;
-    if (ed) replace(root, editor());
+    if (ed) replace(root, ed.view ? versionScreen() : editor());
     else replace(root, ui.view === '메모' && ctx.wide.matches && h('div.empty.small', {}, '메모를 고르면 여기에서 고칠 수 있습니다'));
     const body = root.querySelector('.edbody');
     if (!body) return;
@@ -963,6 +1064,7 @@ export function createMemoUi(ctx) {
 
   return {
     screen, renderEditor, open, create, close, search, addFiles, pastePhotos,
+    viewing: () => !!ed?.view, closeVersion,
     flush: () => persist(),
     isOpen: () => !!ed,
     openId: () => ed?.id,
