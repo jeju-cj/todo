@@ -51,10 +51,11 @@
 `memos-test.json`, `settings-test.json`, `gcal-test.json`, `files-test/`를 쓴다.
 
 - `todos.json` 항목에 늘어난 선택 필드: `attachments`(아래), `memoId`(원래 메모). 기존 필드는 그대로.
-- `memos.json`: `{schema, updatedAt, memos:[{id, title, body, date, client, attachments, createdAt, updatedAt, deleted, source, trashedAt, nextContact}]}`
+- `memos.json`: `{schema, updatedAt, memos:[{id, title, body, date, client, attachments, createdAt, updatedAt, deleted, source, trashedAt, nextContact, links}]}`
   - `date`는 `YYYY-MM-DD` 또는 null. `body`는 글자 그대로, 줄 앞 `## ` = 소제목, `- [ ] `·`- [x] ` = 체크.
   - 줄 전체가 `![사진](att:<첨부id>)`이면 본문 사진, 체크 줄 끝 `[→할 일](task:<id>)`는 보낸 표시. 지우거나 바꾸지 말 것. 줄 앞 `- ` = 글머리표.
   - 선택 필드 `kind`(`consult`·`meeting`·`idea`), `pinnedAt`(ms 또는 null).
+  - 선택 필드 `links`(연결한 메모 id 배열). 고른 쪽에만 두며 반대 방향은 앱이 계산한다. 보존할 것.
   - 고칠 때 `updatedAt`(ms)을 더 크게, 삭제(휴지통)는 `deleted: true` + `trashedAt`(ms). `trashedAt`이 있는 메모는 빼거나 첨부를 지우지 말 것. 새 `id`는 겹치지 않는 문자열(영문·숫자·`-`).
   - 앱과 채팅이 동시에 고치면 진 쪽이 제목에 `(충돌 사본)`이 붙은 새 메모로 남는다.
 - `attachments`: `[{id, name, type, size, path, addedAt, at, deleted}]`, 파일은 `files/<항목 id>/<첨부 id>.<확장자>`.
@@ -72,6 +73,9 @@
   - 종류 필터(상담·회의록·아이디어·종류 없음, 거래처와 함께), 글머리표(`- `), 전체 복사, 주소 아래 '열기'.
   - '## 다음 연락일' 아래 첫 줄의 `12월 28일`·`12/28`·`2027-01-05`를 읽어 할 일을 제안한다(자동으로 만들지 않음).
   - 휴지통 30일: 메모 목록 맨 아래. 그동안 첨부 파일을 남기고, 30일이 지나면 완전 삭제 후 파일을 지운다(`design\MEMO3.md`).
+  - 편집: 도구줄 위 되돌리기·다시(PC는 Ctrl+Z, Ctrl+Shift+Z)와 줄 위아래 옮기기. 되돌리기는 열려 있는 동안만이며 사진을 넣거나 지우면 비운다.
+  - 메모 연결: 더보기에서 고르면 두 메모 아래에 서로 보인다.
+  - 이전 버전: 더보기에서 연다. `memos.json`의 커밋 기록을 20개씩 읽는다(토큰·인터넷 필요, 첨부 파일은 되살리지 않는다).
   - 백업(설정): `memo-backup-YYYYMMDD.json`, 글만. 가져오기는 없는 것·완전히 지워진 것만 더한다. 파일은 암호화되지 않는다.
   - 본문 사진: 도구줄의 갤러리·카메라 버튼(PC는 둘 다 파일 창, 붙여넣기 가능). 메모당 20장, 첨부 5개와 따로 센다.
   - 템플릿(상담·회의록·아이디어), 고정(핀), 할 일로 보낸 줄 표시, 여러 단어 검색(모두 포함).

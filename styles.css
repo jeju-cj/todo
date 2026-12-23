@@ -356,6 +356,7 @@ textarea.in.tall{height:160px}
 .meta{display:flex;flex-wrap:wrap;gap:4px 18px;border-bottom:1px solid var(--ink);margin-bottom:8px}
 .meta button{display:flex;align-items:center;gap:5px;font-size:14px;color:var(--ink2)}
 .meta svg.i{width:16px;height:16px}
+.meta span{font-size:14px;color:var(--ink2)}
 .ln{display:flex;gap:4px}
 .ln textarea{flex:1;min-width:0;font-size:16px;line-height:1.65;min-height:27px}
 .ln.head textarea{font-size:17px;font-weight:700;margin:12px 0 4px}
