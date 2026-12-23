@@ -7,7 +7,7 @@ import { startApp } from './ui/app.js';
 let app;
 const store = createStore(localStorage);
 const blobs = createBlobs();
-const extras = createExtras({ store, blobs, onChange: () => app?.refresh() });
+const extras = createExtras({ store, blobs, onChange: () => app?.refresh(), onError: (message) => app?.notify(message) });
 const sync = createSync({ store, extras, onChange: () => app?.refresh() });
 app = startApp({ store, sync, blobs, extras });
 

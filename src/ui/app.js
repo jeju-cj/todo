@@ -88,7 +88,7 @@ export function startApp({ store, sync, blobs, extras }) {
   }
 
   const files = createFiles({ store, blobs });
-  const attach = createAttachUi({ store, sync, extras, files, render: () => render(), changed: () => back.sync(), $ });
+  const attach = createAttachUi({ store, sync, extras, files, render: () => render(), changed: () => back.sync(), toast, $ });
   const memo = createMemoUi({
     ui, store, sync, $, attach, files, toast, guard, wide, desktop,
     today: () => today,
@@ -1182,5 +1182,5 @@ export function startApp({ store, sync, blobs, extras }) {
 
   render();
   sync.sync();
-  return { refresh, busy: () => !!(ui.sheet || ui.settings || ui.rename || memo.isOpen()) };
+  return { refresh, notify: toast, busy: () => !!(ui.sheet || ui.settings || ui.rename || memo.isOpen()) };
 }

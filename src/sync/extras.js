@@ -14,8 +14,16 @@ export async function toBase64(blob) {
   return btoa(bin);
 }
 
-export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), now = () => Date.now(), onChange = () => {} }) {
+export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), now = () => Date.now(), onChange = () => {}, onError = () => {} }) {
   const uploading = new Set();
+  const errors = new Map(); // id → 올리지 못한 이유. 같은 이유는 한 번만 알린다
+  function report(att, error) {
+    const reason = error.kind === 'offline' ? '연결이 안 돼요. 연결되면 다시 올립니다'
+      : error instanceof SyncError ? error.message : '파일을 읽지 못했어요';
+    if (errors.get(att.id) === reason) return;
+    errors.set(att.id, reason);
+    onError(`“${att.name}” 올리기 실패: ${reason}`);
+  }
   const records = (cfg) => [...store.load(cfg.path).doc.items, ...store.box('memos', cfg.path).doc.memos];
   function setState(cfg, id, value) {
     const b = store.box('files', cfg.path);
@@ -35,7 +43,9 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
         try {
           await upload(fetchFn, { ...cfg, path: att.path, base64: await toBase64(blob), message: 'todo: 첨부 추가' });
           setState(cfg, att.id, null);
+          errors.delete(att.id);
         } catch (error) {
+          report(att, error);
           if (error.kind === 'auth' || error.kind === 'offline') { setState(cfg, att.id, 'wait'); return; }
           setState(cfg, att.id, 'fail');
         } finally {
@@ -154,5 +164,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       await removals(cfg);
     },
     isUploading: (id) => uploading.has(id),
+    errorOf: (id) => errors.get(id),
+    clearError: (id) => errors.delete(id),
   };
 }

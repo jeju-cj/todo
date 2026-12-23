@@ -5,7 +5,7 @@ import { monthDay, clock } from './format.js';
 import { localDate } from '../core/dates.js';
 import { closeSheet, openSheet } from './motion.js';
 
-export function createAttachUi({ store, sync, extras, files, render, changed, $ }) {
+export function createAttachUi({ store, sync, extras, files, render, changed, toast, $ }) {
   // 올리기 상태: '' | 'up' | 'wait' | 'fail'
   function stateOf(att) {
     if (extras.isUploading(att.id)) return 'up';
@@ -15,13 +15,19 @@ export function createAttachUi({ store, sync, extras, files, render, changed, $ 
   }
   const retry = (att) => () => {
     store.setFileState(att.id, 'wait');
+    extras.clearError(att.id);
     sync.sync();
     render();
   };
 
+  // 넣다가 생긴 오류는 알림으로 띄운다.
+  function add(onFiles, list) {
+    const failed = (error) => { console.error(error); toast(`파일을 넣지 못했어요: ${error?.message || error?.name || '알 수 없는 오류'}`); };
+    try { Promise.resolve(onFiles(list)).catch(failed); } catch (error) { failed(error); }
+  }
   function picker(key, label, iconName, props, onFiles, disabled) {
-    const input = h('input', { type: 'file', ...props, hidden: true, 'data-k': `${key}-input`, onchange: (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) onFiles(list); } });
-    return [h('button', { type: 'button', 'data-k': key, disabled, onclick: () => input.click() }, icon(iconName), label), input];
+    const input = h('input', { type: 'file', ...props, hidden: true, 'data-k': `${key}-input`, onchange: (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) add(onFiles, list); } });
+    return [h('button.ib', { type: 'button', 'aria-label': label, title: label, 'data-k': key, disabled, onclick: () => input.click() }, icon(iconName)), input];
   }
   const pickers = (onFiles, disabled, pc) => (pc
     ? picker('at-file', '파일 선택', 'clip', { multiple: true, accept: ACCEPT }, onFiles, disabled)
@@ -62,7 +68,7 @@ export function createAttachUi({ store, sync, extras, files, render, changed, $ 
     const state = stateOf(att);
     const base = `${kindText(att.name)}, ${sizeText(att.size)}`;
     const sub = state === 'up' ? `${base}, 올리는 중` : state === 'wait' ? '연결되면 올립니다'
-      : state === 'fail' ? '올리지 못했어요. 파일은 이 기기에 있어요' : base;
+      : state === 'fail' ? `올리지 못했어요${extras.errorOf(att.id) ? `: ${extras.errorOf(att.id)}` : ''}. 파일은 이 기기에 있어요` : base;
     return h('div.file', {}, icon('doc'),
       h('button.n', { type: 'button', 'data-k': `file-${att.id}`, onclick: () => menu(att, o) },
         h('b', {}, att.name), h(`small${state === 'fail' ? '.red' : ''}`, {}, sub)),
@@ -79,7 +85,6 @@ export function createAttachUi({ store, sync, extras, files, render, changed, $ 
     const full = list.length >= MAX_COUNT;
     return h('div.att', {},
       o.label !== false && h('div.lab', {}, h('span', {}, '첨부'), list.length > 0 && h('span', {}, `${list.length} / ${MAX_COUNT}`)),
-      o.pickers !== false && !list.length && h('div.msg', {}, '사진과 PDF·문서, 파일당 10MB, 5개까지'),
       photos.length > 0 && h('div.thumbs', {}, photos.map((a) => thumb(a, photos, o))),
       list.filter((a) => !isPhoto(a)).map((a) => fileRow(a, o)),
       (o.removed ?? []).map((r) => h('div.file.gone', {}, icon('doc'), h('span.n', {}, h('small', {}, `${r.att.name} 삭제, 저장하면 반영`)),
@@ -94,7 +99,7 @@ export function createAttachUi({ store, sync, extras, files, render, changed, $ 
     const zone = h('div.drop', {
       ondragover: (e) => { e.preventDefault(); if (full) return; zone.classList.add('over'); zone.textContent = '여기에 놓으면 첨부됩니다'; },
       ondragleave: () => { zone.classList.remove('over'); zone.textContent = idle; },
-      ondrop: (e) => { e.preventDefault(); e.stopPropagation(); if (!full && e.dataTransfer.files.length) o.onAdd([...e.dataTransfer.files]); },
+      ondrop: (e) => { e.preventDefault(); e.stopPropagation(); if (!full && e.dataTransfer.files.length) add(o.onAdd, [...e.dataTransfer.files]); },
     }, idle);
     return zone;
   }
