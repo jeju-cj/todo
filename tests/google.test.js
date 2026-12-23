@@ -361,3 +361,8 @@ test('구글에서 GitHub 토큰으로 옮길 때 올릴 대상으로 다시 표
   assert.equal(d.store.box('settings').pending, true);
   assert.deepEqual(d.store.box('memos').base, {});
 });
+
+test('구글 로그인 화면이 켜져 있다(실제 계정 확인 뒤)', async () => {
+  const { GOOGLE_ENABLED } = await import('../src/sync/google-auth.js');
+  assert.equal(GOOGLE_ENABLED, true);
+});

@@ -1,8 +1,8 @@
 // 외부 스크립트 없이 구글 로그인 화면으로 이동했다가 토큰을 받아 돌아온다. 서버가 없어 토큰은 약 1시간 간다.
 // 클라이언트 ID는 비밀이 아니다. 비우면 앱에서 구글 관련 화면이 사라진다.
 export const GOOGLE_CLIENT_ID = '678833019159-rvqhfedoe01ahhgiqvn44k60k2shm2n1.apps.googleusercontent.com';
-// 실제 계정 확인(google-test.html)이 끝나기 전에는 앱 화면에 내보내지 않는다.
-export const GOOGLE_ENABLED = false;
+// 끄면 앱 화면에서 구글 로그인이 사라진다(2026-12-23 실제 계정으로 확인 후 켬).
+export const GOOGLE_ENABLED = true;
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 
 export function authUrl({ clientId, redirectUri, state, silent = false, hint = '' }) {
