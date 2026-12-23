@@ -15,7 +15,7 @@ const sync = createSync({ store, extras, onChange: () => app?.refresh() });
 app = startApp({ store, sync, blobs, extras });
 startSplash({ quoteOn: store.quoteOn() });
 if (back) finishSignIn({ store, blobs, sync, app }, back);
-else renewIfExpired(store);
+else sync.sync().then(() => renewIfExpired(store, { status: sync.status().kind, busy: app.busy() }));
 
 // 새 버전이 설치되면 입력 중이 아닐 때 다시 연다.
 if ('serviceWorker' in navigator) {

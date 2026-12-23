@@ -5,7 +5,7 @@ import { remoteFor } from './remote.js';
 
 const RETRIES = 3;
 
-export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () => Date.now(), delay = 1500, onChange = () => {}, extras = null }) {
+export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () => Date.now(), delay = 1500, confirmDelay = 5000, onChange = () => {}, extras = null }) {
   let status = { kind: 'local', message: '' };
   let running = null;
   let again = false;
@@ -63,6 +63,11 @@ export function createSync({ store, fetchFn = (...a) => fetch(...a), now = () =>
     done.lastSync = now();
     store.save(done, cfg.path);
     set('ok');
+    // 드라이브에 올린 메모·설정은 잠시 뒤 다시 읽어 확인한다.
+    if (cfg.provider === 'google' && (Object.keys(store.box('memos', cfg.path).pending).length || store.box('settings', cfg.path).pending)) {
+      clearTimeout(timer);
+      timer = setTimeout(sync, confirmDelay);
+    }
   }
 
   function sync() {

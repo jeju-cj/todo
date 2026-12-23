@@ -8,6 +8,7 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 export function authUrl({ clientId, redirectUri, state, silent = false, hint = '' }) {
   const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'token', scope: SCOPE, state });
   if (silent) q.set('prompt', 'none');
+  else if (!hint) q.set('prompt', 'select_account'); // 처음이거나 끊은 뒤에는 계정을 고르게 한다
   if (hint) q.set('login_hint', hint);
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }

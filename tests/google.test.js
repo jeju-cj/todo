@@ -15,7 +15,8 @@ test('로그인 주소: 토큰 방식, 앱 전용 공간 권한 하나, state', 
   assert.equal(q.state, 'abc');
   assert.equal(q.redirect_uri, 'https://jeju-cj.github.io/todo/');
   assert.match(q.client_id, /\.apps\.googleusercontent\.com$/);
-  assert.equal(q.prompt, undefined);
+  assert.equal(q.prompt, 'select_account', '처음 로그인은 계정을 고르게 한다');
+  assert.equal(new URL(authUrl({ clientId: 'x', redirectUri: 'r', state: 's', hint: 'a@example.com' })).searchParams.get('prompt'), null);
   const s = new URL(authUrl({ clientId: 'x', redirectUri: 'r', state: 's', silent: true, hint: 'a@example.com' })).searchParams;
   assert.equal(s.get('prompt'), 'none');
   assert.equal(s.get('login_hint'), 'a@example.com');
@@ -289,4 +290,74 @@ test('만료 토큰으로 돌던 동기화가 실패해도, 그 사이 다시 �
   await running;
   assert.equal(sync.status().kind, 'ok', sync.status().message);
   assert.equal(g.named('todos.json').length, 1);
+});
+
+const { markAllForUpload } = await import('../src/sync/connect.js');
+
+test('같은 메모를 거의 동시에 고쳐 덮여도 충돌 사본이 남는다', async () => {
+  const g = fakeDrive();
+  const phone = device(g);
+  const pc = device(g);
+  phone.memo('m1', '상담', NOW, { body: '처음' });
+  await synced(phone);
+  await synced(phone);
+  await synced(pc);
+  phone.memo('m1', '상담', NOW + 1000, { body: '폰에서 고침' });
+  pc.memo('m1', '상담', NOW + 2000, { body: 'PC에서 고침' });
+  const file = g.named('memos.json')[0];
+  const before = [file.content, file.rev];
+  await synced(phone);
+  const phones = file.content;
+  Object.assign(file, { content: before[0], rev: before[1] });
+  await synced(pc); // PC는 폰이 저장하기 전 버전을 보고 저장했다
+  assert.notDeepEqual(file.content, phones);
+  await synced(phone);
+  await synced(pc);
+  for (const d of [phone, pc]) assert.deepEqual(d.store.memos().map((m) => m.body).sort(), ['PC에서 고침', '폰에서 고침']);
+  await synced(phone); // 사본이 올라간 것을 확인
+  assert.deepEqual(phone.store.box('memos').pending, {});
+});
+
+test('설정이 덮여도 더 새 값이 다시 올라간다', async () => {
+  const g = fakeDrive();
+  const phone = device(g);
+  phone.store.setShared({ startView: '업무' }, NOW);
+  await synced(phone);
+  await synced(phone);
+  const file = g.named('settings.json')[0];
+  const before = file.content;
+  phone.store.setShared({ startView: '메모' }, NOW + 1000);
+  await synced(phone);
+  Object.assign(file, { content: before, rev: (g.n += 1) });
+  await synced(phone);
+  assert.equal(g.read('settings.json').startView, '메모');
+  await synced(phone);
+  assert.equal(phone.store.box('settings').pending, false);
+});
+
+test('같은 계정으로 다시 연결해도 가짜 충돌 사본이 생기지 않는다', async () => {
+  const g = fakeDrive();
+  const d = device(g, { google: false });
+  await connectGoogle(d, login(), yes);
+  d.memo('m1', '상담', NOW, { body: '처음' });
+  await synced(d);
+  await synced(d);
+  disconnectGoogle(d.store);
+  d.memo('m1', '상담', NOW + 1000, { body: '끊고 고침' });
+  await connectGoogle(d, login(), yes);
+  await synced(d);
+  assert.deepEqual(d.store.memos().map((m) => m.body), ['끊고 고침']);
+});
+
+test('구글에서 GitHub 토큰으로 옮길 때 올릴 대상으로 다시 표시한다', async () => {
+  const g = fakeDrive();
+  const d = device(g);
+  d.files.set('att1', new Blob(['abc']));
+  d.memo('m1', '상담', NOW, { attachments: [{ id: 'att1', name: 'a.png', path: 'files/m1/att1.png', size: 3, at: NOW }] });
+  await synced(d);
+  await synced(d);
+  await markAllForUpload(d);
+  assert.equal(d.store.fileState('att1'), 'wait');
+  assert.equal(d.store.box('settings').pending, true);
+  assert.deepEqual(d.store.box('memos').base, {});
 });

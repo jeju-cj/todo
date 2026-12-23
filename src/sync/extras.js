@@ -95,7 +95,8 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       const res = await remoteFor(cfg).push(fetchFn, { ...cfg, path, sha: b.sha, doc, message: `todo: 메모 ${count}건 수정${cfg.device ? ` (${cfg.device})` : ''}` });
       if (res.type === 'ok') {
         const latest = store.box('memos', cfg.path);
-        for (const [id, rev] of Object.entries(latest.pending)) if (rev <= b.rev) delete latest.pending[id];
+        // 드라이브는 덮어쓰기를 막지 못해, 다음 동기화에서 올라간 것을 확인할 때까지 대기 목록에 둔다.
+        if (cfg.provider !== 'google') for (const [id, rev] of Object.entries(latest.pending)) if (rev <= b.rev) delete latest.pending[id];
         Object.assign(latest, { sha: res.sha, etag: null, base: stamps(doc.memos) });
         store.saveBox('memos', latest, cfg.path);
         break;
@@ -123,7 +124,8 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       const pushed = await remoteFor(cfg).push(fetchFn, { ...cfg, path, sha: b.sha, doc: b.doc, message: 'todo: 설정 수정' });
       if (pushed.type === 'ok') {
         const latest = store.box('settings', cfg.path);
-        store.saveBox('settings', { ...latest, pending: latest.doc.updatedAt !== b.doc.updatedAt, sha: pushed.sha, etag: null }, cfg.path);
+        const unconfirmed = cfg.provider === 'google' || latest.doc.updatedAt !== b.doc.updatedAt;
+        store.saveBox('settings', { ...latest, pending: unconfirmed, sha: pushed.sha, etag: null }, cfg.path);
         return;
       }
       if (attempt >= RETRIES) throw new SyncError('error', '저장 못 함: 충돌이 계속됩니다');

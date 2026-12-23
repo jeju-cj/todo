@@ -13,7 +13,7 @@ import { shouldReopen } from '../core/reopen.js';
 import { isRepeating, weekdayList } from '../core/recurrence.js';
 import { DEFAULT_PATH, isValidPath, isValidToken, START_VIEWS } from '../storage/store.js';
 import { pull } from '../sync/github.js';
-import { disconnectGoogle } from '../sync/connect.js';
+import { disconnectGoogle, markAllForUpload } from '../sync/connect.js';
 import { createAttachUi } from './attach.js';
 import { createBackStack } from './back.js';
 import { h, icon, replace } from './dom.js';
@@ -896,11 +896,14 @@ export function startApp({ store, sync, blobs, extras }) {
         : error.kind === 'offline' ? '인터넷에 연결할 수 없어요' : error.message, true);
     }
   }
-  const saveToken = guard(() => {
+  const saveToken = guard(async () => {
     const token = ui.settings.token.trim();
     if (!isValidToken(token)) return result('토큰 형식을 확인해 주세요', true);
+    // 구글에 맞춰 두던 기기면 사진·설정까지 새 저장소에 올라가게 한다.
+    const fromGoogle = store.config().provider !== 'github' && !!store.googleEmail();
     store.setSetting('token', token);
-    store.forgetRemote();
+    store.setGoogle(null);
+    if (fromGoogle) await markAllForUpload({ store, blobs }); else store.forgetRemote();
     ui.settings.token = '';
     result('저장됨');
     sync.sync();
@@ -1043,6 +1046,7 @@ export function startApp({ store, sync, blobs, extras }) {
         h('div.cap', {}, '폰과 PC에서 같은 내용을 쓰려면 연결해 주세요. 내 구글 드라이브에만 저장돼요.'),
         h('button.btn.fill.wide', { type: 'button', 'data-k': 'gg-in', onclick: () => signIn(store) }, '구글로 로그인'),
         s.result && h(`div.mt.res${s.result.bad ? '.bad' : ''}`, { role: 'status' }, s.result.text),
+        h('a.mt', { href: './privacy.html' }, '개인정보 안내'),
         h('button.tbtn', { type: 'button', 'data-k': 'gg-token', 'aria-expanded': String(!!s.showToken), onclick: () => { s.showToken = !s.showToken; renderLayer(); } }, 'GitHub 토큰으로 연결 (직접 설정하는 분)'));
     }
     const expired = sync.status().kind === 'auth';
@@ -1052,7 +1056,8 @@ export function startApp({ store, sync, blobs, extras }) {
       h('div.two', {},
         h('button.btn.fill', { type: 'button', 'data-k': 'gg-sync', onclick: () => (expired ? signIn(store) : sync.sync()) }, expired ? '다시 연결' : '지금 동기화'),
         h('button.btn', { type: 'button', 'data-k': 'gg-out', onclick: unlink }, '연결 끊기')),
-      h('div.mt', {}, '연결을 끊어도 이 기기의 내용은 남아요.'));
+      h('div.mt', {}, '연결을 끊어도 이 기기의 내용은 남아요.'),
+      h('a.mt', { href: './privacy.html' }, '개인정보 안내'));
   }
 
   function settings() {
