@@ -98,9 +98,28 @@ const ADS = [
   ['살아야 한다.', '生きねば。', '바람이 분다 · 2013'],
 ];
 
+// 영화 대사: [우리말, 원문, 작품, 개봉 연도]
+const FILMS = [
+  ['어쨌든, 내일은 내일의 해가 뜬다.', 'After all, tomorrow is another day.', '바람과 함께 사라지다', 1939],
+  ['집만 한 곳은 없어.', "There's no place like home.", '오즈의 마법사', 1939],
+  ['포스가 함께하기를.', 'May the Force be with you.', '스타워즈', 1977],
+  ['오늘을 붙잡아.', 'Carpe diem. Seize the day.', '죽은 시인의 사회', 1989],
+  ['네가 누구인지 기억하렴.', 'Remember who you are.', '라이온 킹', 1994],
+  ['인생은 초콜릿 상자 같은 거야.', 'Life was like a box of chocolates.', '포레스트 검프', 1994],
+  ['희망은 좋은 거예요. 좋은 건 사라지지 않아요.', 'Hope is a good thing, and no good thing ever dies.', '쇼생크 탈출', 1994],
+  ['무한한 공간, 저 너머로!', 'To infinity and beyond!', '토이 스토리', 1995],
+  ['잘 지내시나요. 저는 잘 지내요.', 'お元気ですか。私は元気です。', '러브레터', 1995],
+  ['혹시 못 볼지 모르니, 좋은 아침, 좋은 오후, 좋은 밤.', "In case I don't see ya, good afternoon, good evening, and good night.", '트루먼 쇼', 1998],
+  ['가족은, 아무도 혼자 남겨 두지 않는 거야.', 'Ohana means family.', '릴로 & 스티치', 2002],
+  ['그냥 계속 헤엄쳐.', 'Just keep swimming.', '니모를 찾아서', 2003],
+  ['누구나 요리할 수 있다.', 'Anyone can cook.', '라따뚜이', 2007],
+  ['다 잘될 거야.', 'All izz well.', '세 얼간이', 2009],
+];
+
 export const QUOTES = [
   ...PROVERBS.map((text) => ({ text, source: '속담' })),
   ...ADS.map(([text, original, who]) => ({ text, source: `${original}\n${who}` })),
+  ...FILMS.map(([text, original, film, year]) => ({ text, source: `${original}\n영화 「${film}」 · ${year}` })),
   ...OWN.map((text) => ({ text, source: '' })),
 ];
 const STRIDE = 37; // QUOTES 길이와 서로소(테스트로 확인). 종류가 날마다 섞인다.

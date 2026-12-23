@@ -211,7 +211,9 @@ test('오늘의 한마디: 고전 명언은 없고, 일본 카피는 원문과 �
   const { QUOTES } = await import('../src/core/quotes.js');
   const classic = /논어|도덕경|맹자|순자|중용|대학|손자병법|사기|명심보감/;
   assert.deepEqual(QUOTES.filter((q) => classic.test(q.source)), []);
-  const ads = QUOTES.filter((q) => q.source.includes('\n'));
+  const films = QUOTES.filter((q) => q.source.includes('\n영화 「'));
+  assert.equal(films.length, 14, '영화 대사: 원문 줄과 「작품」 줄');
+  const ads = QUOTES.filter((q) => q.source.includes('\n') && !films.includes(q));
   assert.equal(ads.length, 53);
   assert.deepEqual(ads.filter((q) => !/[぀-ヿ一-鿿]/.test(q.source.split('\n')[0])), []);
 });
