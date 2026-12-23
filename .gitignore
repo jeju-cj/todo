@@ -20,3 +20,4 @@ tasks*.json
 
 node_modules/
 widget/fonts/
+widget/.cache/

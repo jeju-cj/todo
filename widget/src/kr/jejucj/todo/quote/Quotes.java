@@ -52,20 +52,13 @@ final class Quotes {
         }
     }
 
-    static String current(Context c) {
+    static String current(Context c, int id) {
         List<String> list = all(c);
         long day = today();
-        int offset = Style.prefs(c).getLong("offsetDay", 0) == day ? Style.prefs(c).getInt("offset", 0) : 0;
-        return list.get(Pick.index(day, offset, list.size()));
+        return list.get(Pick.index(day, Config.offset(new Prefs(c), id, day), list.size()));
     }
 
-    static void next(Context c) {
-        long day = today();
-        int offset = Style.prefs(c).getLong("offsetDay", 0) == day ? Style.prefs(c).getInt("offset", 0) : 0;
-        Style.prefs(c).edit().putLong("offsetDay", day).putInt("offset", offset + 1).apply();
-    }
-
-    static boolean stale(Context c) { return Style.prefs(c).getLong("fetched", 0) != today(); }
+    static boolean stale(Context c) { return new Prefs(c).raw().getLong("fetched", 0) != today(); }
 
     // 네트워크를 쓰므로 화면 스레드 밖에서 부른다. 새 목록을 저장했으면 true.
     static boolean refresh(Context c) {
@@ -81,7 +74,7 @@ final class Quotes {
             FileOutputStream out = new FileOutputStream(temp);
             try { out.write(body.getBytes("UTF-8")); } finally { out.close(); }
             if (!temp.renameTo(new File(c.getFilesDir(), "quotes.txt"))) return false;
-            Style.prefs(c).edit().putLong("fetched", today()).apply();
+            new Prefs(c).raw().edit().putLong("fetched", today()).apply();
             return true;
         } catch (IOException e) {
             return false; // 인터넷이 없으면 있는 목록을 쓰고 다음 갱신 때 다시 받는다

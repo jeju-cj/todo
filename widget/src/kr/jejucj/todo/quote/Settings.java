@@ -3,7 +3,6 @@ package kr.jejucj.todo.quote;
 import android.app.Activity;
 import android.app.Dialog;
 import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -34,12 +33,12 @@ public class Settings extends Activity {
     private static final String[] DAYS = {"일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"};
 
     private Ui ui;
-    private Style style;
+    private Style style; // style.config가 지금 고치는 설정
     private ImageView preview;
-    private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private int target; // 고치는 위젯. 0은 새 위젯
+    private int fixed; // 위젯에서 열었으면 그 위젯만 고친다
+    private boolean adding; // 런처가 위젯을 처음 놓는 중
     private int sizeChoice = 2;
-    private int tap;
-    private String app = "";
     private boolean backTab; // 색 줄이 지금 배경색을 고르는 중인지
     private final LinearLayout[] sizes = new LinearLayout[QuoteWidget.SIZE_NAMES.length];
     private final View[] dots = new View[8];
@@ -49,13 +48,11 @@ public class Settings extends Activity {
     private HorizontalScrollView fontScroll;
     private TextView scaleValue;
 
-    private boolean adding() { return widgetId != AppWidgetManager.INVALID_APPWIDGET_ID; }
-
     private void show() {
         int[] size = QuoteWidget.SIZE_DP[sizeChoice];
         int width = ui.dp(size[0]);
         int height = ui.dp(size[1]);
-        Bitmap drawn = style.draw(this, width, height, Quotes.current(this));
+        Bitmap drawn = style.draw(this, width, height, Quotes.current(this, target));
         float scale = Math.min(1f, Math.min((getResources().getDisplayMetrics().widthPixels - ui.dp(56)) / (float) width, ui.dp(164) / (float) height));
         preview.setImageBitmap(Bitmap.createScaledBitmap(drawn, Math.max(1, (int) (width * scale)), Math.max(1, (int) (height * scale)), true));
 
@@ -64,16 +61,16 @@ public class Settings extends Activity {
         ui_tab(colorTabs[1], backTab);
         int[] colors = backTab ? Style.BACKS : Style.COLORS;
         String[] names = backTab ? Style.BACK_NAMES : Style.COLOR_NAMES;
-        int picked = backTab ? style.back : style.color;
+        int picked = backTab ? style.config.back : style.config.color;
         for (int i = 0; i < dots.length; i++) {
             dots[i].setBackground(new Ui.Dot(colors[i], colors[i] == picked, getResources().getDisplayMetrics().density));
             dots[i].setContentDescription((backTab ? "배경 " : "글자 ") + names[i]);
         }
-        for (int i = 0; i < fonts.length; i++) ui.select(fonts[i], i == style.font);
-        scaleValue.setText(style.scale >= 100 ? "자동" : style.scale + "%");
+        for (int i = 0; i < fonts.length; i++) ui.select(fonts[i], i == style.config.font);
+        scaleValue.setText(style.config.scale >= 100 ? "자동" : style.config.scale + "%");
         for (int i = 0; i < taps.length; i++) {
-            ((TextView) taps[i].getChildAt(0)).setText(i == Tap.APP && tap == Tap.APP && !app.isEmpty() ? label(app) + " 열기" : Tap.NAMES[i]);
-            ui.select(taps[i], i == tap);
+            ((TextView) taps[i].getChildAt(0)).setText(i == Config.APP && style.config.action == Config.APP && !style.config.app.isEmpty() ? label(style.config.app) + " 열기" : Tap.NAMES[i]);
+            ui.select(taps[i], i == style.config.action);
         }
     }
 
@@ -113,11 +110,11 @@ public class Settings extends Activity {
         day.setPadding(0, ui.dp(3), 0, 0);
         date.addView(day);
         row.addView(date, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView save = ui.text(adding() ? "취소" : "저장", 15, Ui.INK, true);
+        TextView save = ui.text(adding ? "취소" : "저장", 15, Ui.INK, true);
         save.setPadding(ui.dp(12), ui.dp(14), ui.dp(12), ui.dp(14));
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (adding()) finish(); else save();
+                if (adding) finish(); else save();
             }
         });
         row.addView(save);
@@ -169,7 +166,7 @@ public class Settings extends Activity {
             dots[i] = new View(this);
             dots[i].setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    if (backTab) style.back = Style.BACKS[index]; else style.color = Style.COLORS[index];
+                    if (backTab) style.config.back = Style.BACKS[index]; else style.config.color = Style.COLORS[index];
                     show();
                 }
             });
@@ -194,7 +191,7 @@ public class Settings extends Activity {
             fonts[i].addView(ui.text(Style.FONT_NAMES[i], 11, Ui.INK2, false));
             fonts[i].setContentDescription("글씨체 " + Style.FONT_NAMES[i]);
             fonts[i].setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { style.font = index; show(); }
+                public void onClick(View v) { style.config.font = index; show(); }
             });
             row.addView(fonts[i], new LinearLayout.LayoutParams(ui.dp(64), LinearLayout.LayoutParams.WRAP_CONTENT));
         }
@@ -215,13 +212,13 @@ public class Settings extends Activity {
         row.addView(ui.text("가", 12, Ui.INK, false));
         SeekBar bar = new SeekBar(this);
         bar.setMax(60); // 40% ~ 100%
-        bar.setProgress(Math.max(0, Math.min(60, style.scale - 40)));
+        bar.setProgress(Math.max(0, Math.min(60, style.config.scale - 40)));
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.INK));
         bar.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.INK));
         bar.setContentDescription("글자 크기");
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int value, boolean user) {
-                style.scale = 40 + value;
+                style.config.scale = 40 + value;
                 show();
             }
             public void onStartTrackingTouch(SeekBar b) {}
@@ -245,8 +242,8 @@ public class Settings extends Activity {
             taps[i].addView(name);
             taps[i].setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    if (index == Tap.APP) { pickApp(); return; }
-                    tap = index;
+                    if (index == Config.APP) { pickApp(); return; }
+                    style.config.action = index;
                     show();
                 }
             });
@@ -306,8 +303,8 @@ public class Settings extends Activity {
         });
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                app = found.get(position).activityInfo.packageName;
-                tap = Tap.APP;
+                style.config.app = found.get(position).activityInfo.packageName;
+                style.config.action = Config.APP;
                 dialog.dismiss();
                 show();
             }
@@ -327,23 +324,47 @@ public class Settings extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         ui = new Ui(this);
-        widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        setResult(RESULT_CANCELED, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
-        style = Style.load(this);
-        tap = Math.max(0, Math.min(Tap.NAMES.length - 1, Style.prefs(this).getInt("action", Tap.SETUP)));
-        app = Style.prefs(this).getString("app", "");
-        sizeChoice = Math.max(0, Math.min(sizes.length - 1, Style.prefs(this).getInt("sizeChoice", 2)));
-        // 놓여 있는 위젯에서 열었으면 그 크기로 미리 보여 준다
-        AppWidgetProviderInfo placed = adding() ? AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId) : null;
-        for (int i = 0; placed != null && i < sizes.length; i++) {
-            if (placed.provider.getClassName().equals(QuoteWidget.SIZE_CLASSES[i].getName())) sizeChoice = i;
+        int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+        String action = getIntent().getAction();
+        boolean configure = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE.equals(action);
+        boolean edit = Tap.EDIT.equals(action);
+        Prefs prefs = new Prefs(this);
+        // 놓여 있는 위젯은 새 위젯 설정을 바꾸기 전에 지금 모양을 자기 것으로 갖게 한다
+        for (int placed : QuoteWidget.placed(this)) if (!(configure && placed == id)) Config.adopt(prefs, placed);
+        if ((configure || edit) && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            fixed = id;
+            // 처음 놓는 중인지, 길게 눌러 다시 설정하는 것인지
+            adding = configure && !Config.saved(prefs, id);
+            setResult(RESULT_CANCELED, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
         }
+        open(fixed);
+        // 앱만 연 경우에도 새 문구를 받아 둔다
+        if (Quotes.stale(this)) {
+            new Thread() {
+                @Override
+                public void run() { if (Quotes.refresh(getApplicationContext())) QuoteWidget.renderAll(getApplicationContext()); }
+            }.start();
+        }
+    }
+
+    // id 위젯(0은 새 위젯)의 설정으로 화면을 그린다
+    private void open(int id) {
+        target = id;
+        Prefs prefs = new Prefs(this);
+        // 아직 저장 전인 위젯은 새 위젯 설정에서 시작
+        style = new Style(Config.load(prefs, id != 0 && Config.saved(prefs, id) ? id : 0));
+        backTab = false;
+        sizeChoice = id == 0
+                ? Math.max(0, Math.min(sizes.length - 1, prefs.getInt("sizeChoice", 2)))
+                : QuoteWidget.sizeOf(AppWidgetManager.getInstance(this), id);
+        for (int i = 0; i < sizes.length; i++) sizes[i] = null;
 
         LinearLayout screen = ui.column();
         screen.setBackgroundColor(Ui.BG);
         screen.setFitsSystemWindows(true);
         LinearLayout page = ui.column();
         page.addView(header());
+        if (fixed == 0) buildWhich(page);
 
         preview = new ImageView(this);
         preview.setScaleType(ImageView.ScaleType.CENTER);
@@ -354,8 +375,8 @@ public class Settings extends Activity {
         stage.setMargins(ui.dp(16), 0, ui.dp(16), 0);
         page.addView(preview, stage);
 
-        // 이미 놓는 중인 위젯의 크기는 앱이 바꾸지 못하므로, 새로 놓을 때만 보인다
-        if (!adding()) buildSizes(page);
+        // 놓인 위젯의 크기는 앱이 바꾸지 못하므로, 새 위젯에서만 보인다
+        if (target == 0) buildSizes(page);
         buildColors(page);
         buildFonts(page);
         buildScale(page);
@@ -365,12 +386,12 @@ public class Settings extends Activity {
         scroll.addView(page);
         screen.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
-        TextView main = ui.text(adding() ? "저장" : "홈 화면에 놓기", 15, Ui.BG, true);
+        TextView main = ui.text(target == 0 ? "홈 화면에 놓기" : adding ? "저장" : "이 위젯에 저장", 15, Ui.BG, true);
         main.setGravity(Gravity.CENTER);
         main.setBackground(Ui.box(Ui.INK, ui.dp(16)));
         main.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (adding()) save(); else pin();
+                if (target == 0) pin(); else save();
             }
         });
         LinearLayout.LayoutParams bottom = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(52));
@@ -382,15 +403,40 @@ public class Settings extends Activity {
         show();
         // 고른 글씨체가 보이게 옆으로 밀어 둔다
         fontScroll.post(new Runnable() {
-            public void run() { fontScroll.scrollTo(Math.max(0, (style.font - 2) * ui.dp(64)), 0); }
+            public void run() { fontScroll.scrollTo(Math.max(0, (style.config.font - 2) * ui.dp(64)), 0); }
         });
-        // 앱만 연 경우에도 새 문구를 받아 둔다
-        if (Quotes.stale(this)) {
-            new Thread() {
-                @Override
-                public void run() { if (Quotes.refresh(getApplicationContext())) QuoteWidget.renderAll(getApplicationContext()); }
-            }.start();
+    }
+
+    // 어느 위젯을 고칠지: 새 위젯과 놓여 있는 위젯들
+    private void buildWhich(LinearLayout page) {
+        List<Integer> placed = QuoteWidget.placed(this);
+        if (placed.isEmpty()) return;
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(10));
+        LinearLayout row = new LinearLayout(this);
+        AppWidgetManager manager = AppWidgetManager.getInstance(this);
+        for (int i = 0; i <= placed.size(); i++) {
+            final int id = i == 0 ? 0 : placed.get(i - 1);
+            String name = "새 위젯";
+            if (id != 0) {
+                Config config = Config.load(new Prefs(this), id);
+                String back = "투명";
+                for (int b = 0; b < Style.BACKS.length; b++) if (Style.BACKS[b] == config.back) back = Style.BACK_NAMES[b];
+                name = i + " · " + QuoteWidget.SIZE_NAMES[QuoteWidget.sizeOf(manager, id)] + " " + back;
+            }
+            TextView chip = ui.text(name, 13, id == target ? Ui.BG : Ui.INK2, true);
+            chip.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+            chip.setBackground(Ui.box(id == target ? Ui.INK : 0xFFF1F2F4, ui.dp(12)));
+            chip.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { open(id); }
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            params.setMargins(0, 0, ui.dp(6), 0);
+            row.addView(chip, params);
         }
+        scroll.addView(row);
+        page.addView(scroll);
     }
 
     // '홈 화면에 놓기'는 안드로이드 8부터. 빌드에 쓰는 SDK에 없어 이름으로 부른다.
@@ -408,19 +454,16 @@ public class Settings extends Activity {
     }
 
     private void store() {
-        style.save(this);
-        Style.prefs(this).edit().putInt("action", tap).putString("app", app).putInt("sizeChoice", sizeChoice).apply();
-        QuoteWidget.renderAll(this);
+        Prefs prefs = new Prefs(this);
+        style.config.save(prefs, target);
+        if (target == 0) prefs.putInt("sizeChoice", sizeChoice);
+        else QuoteWidget.render(this, AppWidgetManager.getInstance(this), target);
     }
 
     private void save() {
         store();
-        if (adding()) {
-            QuoteWidget.render(this, AppWidgetManager.getInstance(this), widgetId);
-            setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
-        } else {
-            Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show();
-        }
+        if (fixed != 0) setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, fixed));
+        Toast.makeText(this, target == 0 ? "새 위젯에 쓸 설정을 저장했어요" : "저장했어요", Toast.LENGTH_SHORT).show();
         finish();
     }
 }

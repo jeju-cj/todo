@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
-javac -nowarn -encoding UTF-8 -d "$tmp" src/kr/jejucj/todo/quote/Pick.java test/PickTest.java
+javac -nowarn -encoding UTF-8 -d "$tmp" src/kr/jejucj/todo/quote/Pick.java src/kr/jejucj/todo/quote/Config.java test/PickTest.java test/ConfigTest.java
 args=$(node --input-type=module -e "
 import { QUOTES, quoteFor } from '../src/core/quotes.js';
 const out = [QUOTES.length];
@@ -15,4 +15,5 @@ for (let i = 0; i < 800; i += 7) {
 console.log(out.join(' '));
 ")
 java -cp "$tmp" PickTest $args
+java -cp "$tmp" ConfigTest
 rm -rf "$tmp"

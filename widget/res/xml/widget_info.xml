@@ -8,5 +8,6 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget"
     android:previewImage="@mipmap/ic_launcher"
+    android:widgetFeatures="reconfigurable"
     android:configure="kr.jejucj.todo.quote.Settings"
     android:widgetCategory="home_screen" />

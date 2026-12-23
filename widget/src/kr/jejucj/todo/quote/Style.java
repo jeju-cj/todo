@@ -1,7 +1,6 @@
 package kr.jejucj.todo.quote;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -24,24 +23,8 @@ final class Style {
     private static final String[] FONT_FILES = {null, "myeongjo.ttf", "pen.ttf", "brush.ttf", "round.ttf", "gaegu.ttf", "jua.ttf",
             "dohyeon.ttf", "blackhan.ttf", "batang.ttf", "dodum.ttf", "gamja.ttf", "melody.ttf"};
 
-    int color = 0xFFFFFFFF;
-    int back = 0;
-    int font = 0;
-    int scale = 100; // 글자 크기: 꽉 차는 크기의 %
-
-    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widget", Context.MODE_PRIVATE); }
-
-    static Style load(Context c) {
-        Style s = new Style();
-        SharedPreferences p = prefs(c);
-        s.color = p.getInt("color", s.color);
-        s.back = p.getInt("back", s.back);
-        s.font = Math.max(0, Math.min(FONT_FILES.length - 1, p.getInt("font", s.font)));
-        s.scale = p.getInt("scale", s.scale);
-        return s;
-    }
-
-    void save(Context c) { prefs(c).edit().putInt("color", color).putInt("back", back).putInt("font", font).putInt("scale", scale).apply(); }
+    final Config config;
+    Style(Config config) { this.config = config; }
 
     private static final Typeface[] LOADED = new Typeface[13];
 
@@ -53,6 +36,9 @@ final class Style {
 
     Bitmap draw(Context c, int width, int height, String text) {
         float density = c.getResources().getDisplayMetrics().density;
+        int color = config.color;
+        int back = config.back;
+        int font = config.font >= 0 && config.font < FONT_FILES.length ? config.font : 0;
         width = Math.max(1, width);
         height = Math.max(1, height);
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
@@ -81,7 +67,7 @@ final class Style {
                 return paint.measureText(s);
             }
         });
-        px = Pick.scale(px, scale, (int) (9 * density));
+        px = Pick.scale(px, config.scale, (int) (9 * density));
         paint.setTextSize(px);
         String wrapped = Pick.wrap(text, room, new Pick.Measure() {
             public float width(String s) { return paint.measureText(s); }

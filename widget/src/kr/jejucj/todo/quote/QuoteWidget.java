@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.RemoteViews;
+import java.util.ArrayList;
+import java.util.List;
 
 public class QuoteWidget extends AppWidgetProvider {
     static final String NEXT = "kr.jejucj.todo.quote.NEXT";
@@ -22,19 +24,34 @@ public class QuoteWidget extends AppWidgetProvider {
     public static class Strip extends QuoteWidget {}
     public static class Large extends QuoteWidget {}
 
+    // 홈 화면에 놓인 위젯 번호들
+    static List<Integer> placed(Context c) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(c);
+        List<Integer> ids = new ArrayList<Integer>();
+        for (Class<?> kind : SIZE_CLASSES) {
+            for (int id : manager.getAppWidgetIds(new ComponentName(c, kind))) ids.add(id);
+        }
+        return ids;
+    }
+
+    static int sizeOf(AppWidgetManager manager, int id) {
+        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+        for (int i = 0; info != null && i < SIZE_CLASSES.length; i++) {
+            if (info.provider.getClassName().equals(SIZE_CLASSES[i].getName())) return i;
+        }
+        return 2;
+    }
+
     static void renderAll(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        for (Class<?> kind : SIZE_CLASSES) {
-            for (int id : manager.getAppWidgetIds(new ComponentName(c, kind))) render(c, manager, id);
-        }
+        for (int id : placed(c)) render(c, manager, id);
     }
 
     static void render(Context c, AppWidgetManager manager, int id) {
-        int[] base = SIZE_DP[2];
-        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
-        for (int i = 0; info != null && i < SIZE_CLASSES.length; i++) {
-            if (info.provider.getClassName().equals(SIZE_CLASSES[i].getName())) base = SIZE_DP[i];
-        }
+        int[] base = SIZE_DP[sizeOf(manager, id)];
+        Prefs prefs = new Prefs(c);
+        Config.adopt(prefs, id);
+        Config config = Config.load(prefs, id);
         Bundle size = manager.getAppWidgetOptions(id);
         float density = c.getResources().getDisplayMetrics().density;
         // 세로 화면의 위젯 크기(dp). 런처가 알려 주지 않으면 종류별 처음 크기로 본다.
@@ -42,11 +59,11 @@ public class QuoteWidget extends AppWidgetProvider {
         int h = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         w = Math.min(w > 0 ? w : base[0], 420);
         h = Math.min(h > 0 ? h : base[1], 420);
-        String text = Quotes.current(c);
+        String text = Quotes.current(c, id);
         RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget);
-        views.setImageViewBitmap(R.id.text, Style.load(c).draw(c, (int) (w * density), (int) (h * density), text));
+        views.setImageViewBitmap(R.id.text, new Style(config).draw(c, (int) (w * density), (int) (h * density), text));
         views.setContentDescription(R.id.text, text);
-        views.setOnClickPendingIntent(R.id.text, Tap.intent(c));
+        views.setOnClickPendingIntent(R.id.text, Tap.intent(c, id, config));
         manager.updateAppWidget(id, views);
     }
 
@@ -69,6 +86,11 @@ public class QuoteWidget extends AppWidgetProvider {
     }
 
     @Override
+    public void onDeleted(Context context, int[] ids) {
+        for (int id : ids) Config.remove(new Prefs(context), id);
+    }
+
+    @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
         render(context, manager, id);
     }
@@ -76,8 +98,10 @@ public class QuoteWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (NEXT.equals(intent.getAction())) {
-            Quotes.next(context);
-            renderAll(context);
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+            Config.advance(new Prefs(context), id, Quotes.today());
+            render(context, AppWidgetManager.getInstance(context), id);
         } else {
             super.onReceive(context, intent);
         }
