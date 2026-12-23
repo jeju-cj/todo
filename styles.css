@@ -509,8 +509,8 @@ textarea.in.tall{height:160px}
   .pr-write{flex:1 1 0;min-height:42mm;display:flex;flex-direction:column;overflow:hidden}
   .pr-lines{flex:1 1 0;overflow:hidden;min-height:34mm}
   .pr-lines i{display:block;height:8.5mm;border-bottom:1px solid #999}
-  .pr footer{border-top:1px solid #000;padding-top:2mm;font-size:10pt;text-align:center;break-inside:avoid}
-  .pr footer>div{width:fit-content;max-width:100%;margin:0 auto;font-weight:700;line-height:1.6}
+  .pr footer{border-top:1px solid #000;padding-top:2mm;font-size:10pt;text-align:right;break-inside:avoid}
+  .pr footer>div{width:fit-content;max-width:100%;margin:0 0 0 auto;font-weight:700;line-height:1.6}
   .pr footer small{font-size:8.5pt;font-weight:400;text-align:right}
 }
 
