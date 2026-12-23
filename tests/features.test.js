@@ -214,8 +214,8 @@ test('오늘의 한마디: 고전 명언은 없고, 일본 카피는 원문과 �
   assert.deepEqual(QUOTES.filter((q) => q.source === '속담'), [], '속담은 출처를 달지 않는다');
   const films = QUOTES.filter((q) => q.source.includes('\n영화 「'));
   assert.equal(films.length, 18, '영화 대사: 원문 줄과 「작품」 줄');
-  assert.equal(QUOTES.filter((q) => q.source.startsWith('영화 「')).length, 7, '한국 영화는 원문 줄 없이');
+  assert.equal(QUOTES.filter((q) => q.source.startsWith('영화 「')).length, 3, '한국 영화는 원문 줄 없이');
   const ads = QUOTES.filter((q) => q.source.includes('\n') && !films.includes(q));
-  assert.equal(ads.length, 53);
+  assert.equal(ads.length, 52);
   assert.deepEqual(ads.filter((q) => !/[぀-ヿ一-鿿]/.test(q.source.split('\n')[0])), []);
 });
