@@ -16,7 +16,7 @@ const clean = (m) => ({
   date: isValidDate(m.date) ? m.date : null,
 });
 
-export const isEmptyMemo = (m) => !String(m.title ?? '').trim() && !parseBody(m.body).some((l) => l.type === 'photo' || l.text.trim()) && !liveAttachments(m).length;
+export const isEmptyMemo = (m) => !String(m.title ?? '').trim() && !parseBody(m.body).some((l) => l.type === 'photo' || l.text.trim()) && !liveAttachments(m).length && !linksOfMemo(m).length;
 
 export const createMemo = (input, { now = Date.now(), id = newMemoId(now) } = {}) =>
   clean({ ...input, id, attachments: input.attachments ?? [], createdAt: now, updatedAt: now, deleted: false, source: 'app' });
@@ -110,6 +110,27 @@ export function nextContactOf(lines, from, today) {
   const date = readDate(lines[line].text, from);
   return date && date >= today ? { line, date } : null;
 }
+
+/* ---------- 연결 ---------- */
+// links는 고른 쪽 메모에만 둔다. 반대 방향은 화면에서 계산한다. 채팅이 쓴 값일 수 있어 걸러 읽는다.
+export const linksOfMemo = (m) => (Array.isArray(m?.links) ? [...new Set(m.links.filter((id) => typeof id === 'string' && id !== m.id))] : []);
+export function linkedMemos(memos, id) {
+  const alive = new Map(aliveMemos(memos).map((x) => [x.id, x]));
+  const out = linksOfMemo(alive.get(id)).filter((to) => alive.has(to)).map((to) => ({ memo: alive.get(to), back: false }));
+  const seen = new Set(out.map((x) => x.memo.id));
+  const back = newestFirst([...alive.values()].filter((x) => x.id !== id && !seen.has(x.id) && linksOfMemo(x).includes(id)));
+  return [...out, ...back.map((memo) => ({ memo, back: true }))];
+}
+export function linkable(memos, id, query) {
+  const taken = new Set([id, ...linkedMemos(memos, id).map((x) => x.memo.id)]);
+  const found = searchWords(query).length ? searchMemos(memos, query) : newestFirst(aliveMemos(memos));
+  return found.filter((x) => !taken.has(x.id));
+}
+// 어느 쪽에 저장돼 있든 두 메모의 연결을 끊는다. 고쳐야 하는 메모만 돌려준다.
+export const unlinkPatches = (memos, id, otherId) => [[id, otherId], [otherId, id]].flatMap(([from, to]) => {
+  const links = linksOfMemo(memos.find((x) => x.id === from));
+  return links.includes(to) ? [{ id: from, links: links.filter((x) => x !== to) }] : [];
+});
 
 /* ---------- 휴지통 ---------- */
 export const TRASH_MS = TOMBSTONE_MS;

@@ -52,6 +52,8 @@ export function planImport(current, backup, { dataPath, removed = {}, now = Date
       nextContact: isValidDate(raw.nextContact) ? raw.nextContact : null,
     };
     if (typeof memo.kind !== 'string') delete memo.kind;
+    if (Array.isArray(memo.links)) memo.links = memo.links.filter(isId);
+    else delete memo.links;
     add.push(memo);
   }
   return { add, trashed, kept };

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUndo } from '../src/core/history.js';
-import { moveLine, parseBody, serializeBody } from '../src/core/memos.js';
+import { isEmptyMemo, linkable, linkedMemos, linksOfMemo, moveLine, parseBody, serializeBody, unlinkPatches } from '../src/core/memos.js';
+import { planImport } from '../src/core/backup.js';
 
 const s = (t) => ({ title: '', lines: [{ type: 'text', done: false, text: t }] });
 
@@ -50,4 +51,25 @@ test('줄 옮기기: 보낸 표시가 따라가고 끝에서는 null', () => {
   assert.equal(moveLine(lines, 0, -1), null);
   assert.equal(moveLine(lines, 1, 1), null);
   assert.equal(serializeBody(lines), '가\n- [ ] 나 [→할 일](task:t1)', '원본은 그대로');
+});
+
+const m = (id, extra) => ({ id, title: id, body: '', client: '', deleted: false, updatedAt: 1, createdAt: 1, ...extra });
+
+test('연결: 역방향을 계산하고 잘못된 값·삭제 메모는 뺀다', () => {
+  const all = [m('a', { links: ['b', 'a', 'b', 7, 'gone', 'd'] }), m('b'), m('c', { links: ['a'] }), m('d', { deleted: true }), m('e', { links: 'a' })];
+  assert.deepEqual(linksOfMemo(all[0]), ['b', 'gone', 'd']);
+  assert.deepEqual(linkedMemos(all, 'a').map((x) => [x.memo.id, x.back]), [['b', false], ['c', true]]);
+  assert.deepEqual(linkable(all, 'a', '').map((x) => x.id), ['e']);
+  assert.deepEqual(unlinkPatches(all, 'a', 'c'), [{ id: 'c', links: [] }]);
+});
+
+test('연결만 있는 메모는 빈 메모가 아니다', () => {
+  assert.equal(isEmptyMemo(m('a', { title: '', links: ['b'] })), false);
+  assert.equal(isEmptyMemo(m('a', { title: '' })), true);
+});
+
+test('백업 가져오기: links의 틀린 값은 버린다', () => {
+  const backup = { memos: [m('a', { links: ['b', 3, '../x'] }), m('f', { links: 'b' })] };
+  const { add } = planImport([], backup, { dataPath: 'todos.json' });
+  assert.deepEqual(add.map((x) => x.links), [['b'], undefined]);
 });

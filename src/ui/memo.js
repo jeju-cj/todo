@@ -3,9 +3,9 @@ import { isPhoto, liveAttachments } from '../core/attach.js';
 import { alive, dueOf, openFirst } from '../core/filters.js';
 import {
   aliveMemos, byPinned, conflictCopy, copyText, createMemo, daysLeft, editMemo, insertPhotos, isBlankBody, isEmptyMemo,
-  isTrashed, kindOf, linksOf, markRanges, markSent, moveLine, NEXT_HEAD, newestFirst, newMemoId, nextContactOf, parseBody, photoIds,
+  isTrashed, kindOf, linkable, linkedMemos, linksOf, linksOfMemo, markRanges, markSent, moveLine, NEXT_HEAD, newestFirst, newMemoId, nextContactOf, parseBody, photoIds,
   PHOTO_MAX, pinnedFirst, pinPreview, previewOf, restoreMemo, sameContent, searchMemos, searchPreview, searchWords,
-  serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, wipeMemo,
+  serializeBody, shareBody, shownDate, templateLines, TEMPLATES, templateTitle, titleOf, trashedMemos, trashMemo, unlinkPatches, wipeMemo,
 } from '../core/memos.js';
 import { localDate } from '../core/dates.js';
 import { createUndo } from '../core/history.js';
@@ -19,7 +19,7 @@ const NO_CLIENT = '거래처 없음';
 const KINDS = [...Object.entries(TEMPLATES).map(([kind, t]) => [kind, t.label]), ['', '종류 없음']];
 const kindLabel = (kind) => KINDS.find(([k]) => k === kind)[1];
 // 직접 고친 것만 patch에 담는 필드
-const PATCHED = ['kind', 'nextContact'];
+const PATCHED = ['kind', 'nextContact', 'links'];
 const SAVE_MS = 1000;
 
 export function createMemoUi(ctx) {
@@ -259,21 +259,22 @@ export function createMemoUi(ctx) {
       const now = Object.fromEntries(PATCHED.map((k) => [k, field(k)]));
       const d = { ...ed.draft, ...now };
       if (change(d) === false) return;
-      const { kind, nextContact, ...draft } = d;
+      const { kind, nextContact, links, ...draft } = d;
+      const before = JSON.stringify(snap());
       ed.draft = draft;
       for (const k of PATCHED) if (d[k] !== now[k]) ed.patch[k] = d[k];
-      ed.undo.reset(snap()); // 할 일 표시·되살린 줄은 ↶ 대상이 아니다
+      if (JSON.stringify(snap()) !== before) ed.undo.reset(snap()); // 할 일 표시·되살린 줄은 ↶ 대상이 아니다
       ed.dirty = true;
       persist();
       return;
     }
     const memo = store.getMemo(id);
     if (!memo || (memo.deleted && !autoDropped.has(id))) return;
-    const d = { ...draftOf(memo), kind: memo.kind, nextContact: memo.nextContact };
+    const d = { ...draftOf(memo), kind: memo.kind, nextContact: memo.nextContact, links: memo.links };
     if (change(d) === false) return;
-    const { lines, kind, nextContact, ...rest } = d;
+    const { lines, kind, nextContact, links, ...rest } = d;
     store.putMemo(editMemo(memo, {
-      ...rest, body: serializeBody(lines), ...(kind !== undefined && { kind }), ...(nextContact !== undefined && { nextContact }), deleted: false,
+      ...rest, body: serializeBody(lines), ...(kind !== undefined && { kind }), ...(nextContact !== undefined && { nextContact }), ...(links !== undefined && { links }), deleted: false,
     }));
     sync.schedule();
   }
@@ -428,6 +429,46 @@ export function createMemoUi(ctx) {
   const templateMenu = () => attach.sheetMenu('템플릿 넣기', '지금 글 뒤에 덧붙여요',
     Object.entries(TEMPLATES).map(([kind, t]) => ({ key: `tp-${kind}`, label: t.label, onclick: () => useTemplate(kind) })));
 
+  /* ---------- 메모 연결 ---------- */
+  // 저장 전의 내용까지 반영한 목록(열린 메모의 links는 patch에 있을 수 있다)
+  const withOpen = () => store.memos().map((x) => (x.id === ed.id ? { ...x, links: field('links') } : x));
+  function addLink(id, otherId) {
+    apply(id, (d) => { d.links = [...linksOfMemo({ id, links: d.links }), otherId]; });
+    ctx.render();
+  }
+  function pickLink() {
+    if (!persist(!ed.exists)) return;
+    const id = ed.id;
+    const box = h('div.linkpick');
+    const paint = (query) => {
+      const found = linkable(store.memos(), id, query);
+      replace(box, found.map((x) => h('button', { type: 'button', 'data-k': `lk-${x.id}`, onclick: () => { attach.close(); addLink(id, x.id); } },
+        h('span', {}, titleOf(x)), h('small', {}, shortDate(shownDate(x), ctx.today())))),
+      !found.length && h('p', {}, '연결할 메모가 없습니다'));
+    };
+    const input = h('input.in', { type: 'search', 'aria-label': '연결할 메모 검색', placeholder: '제목, 내용, 거래처', 'data-k': 'lk-q', oninput: (e) => paint(e.target.value) });
+    paint('');
+    attach.sheetMenu('메모 연결', '고르면 두 메모에서 서로 보여요', [], h('div', {}, input, box));
+  }
+  function unlink(other) {
+    const id = ed.id;
+    const patches = unlinkPatches(withOpen(), id, other);
+    for (const p of patches) apply(p.id, (d) => { d.links = p.links; });
+    ctx.render();
+    toast('연결을 끊었어요', guard(() => {
+      for (const p of patches) {
+        const to = p.id === id ? other : id;
+        apply(p.id, (d) => { d.links = [...linksOfMemo({ id: p.id, links: d.links }), to]; });
+      }
+      toast('되돌렸습니다');
+      ctx.render();
+    }));
+  }
+  const linkRow = ({ memo: x, back }) => h('div.row.lkrow', {},
+    h('button.tx', { type: 'button', 'data-k': `ln-to-${x.id}`, onclick: () => open(x.id) },
+      h('b', {}, titleOf(x)), h('span.ex', {}, back ? '나를 연결한 메모' : `${shortDate(shownDate(x), ctx.today())}, ${x.client || NO_CLIENT}`)),
+    h('button.ib', { type: 'button', 'data-k': `ln-off-${x.id}`, 'aria-label': `연결 끊기: ${titleOf(x)}`, onclick: () => unlink(x.id) }, icon('x')));
+
   /* ---------- 편집 화면 ---------- */
   const lineInput = (i) => $('editor').querySelector(`[data-k="ln-${i}"]`);
   function focusLine(i, at) {
@@ -570,6 +611,7 @@ export function createMemoUi(ctx) {
       const shared = await files.shareText(titleOf(value()), `${ed.draft.title ? `${ed.draft.title}\n\n` : ''}${shareBody(value().body)}`);
       if (!shared) toast('내용을 복사했습니다');
     } },
+    { key: 'me-link', icon: 'link', label: '메모 연결', submenu: true, onclick: pickLink },
     !canTemplate() && { key: 'me-tpl', icon: 'note', label: '템플릿 넣기', submenu: true, onclick: templateMenu },
     { key: 'me-del', icon: 'trash', label: '휴지통으로', red: true, onclick: remove },
   ].filter(Boolean));
@@ -700,6 +742,7 @@ export function createMemoUi(ctx) {
     const linked = memo ? alive(store.items()).filter((t) => t.memoId === memo.id) : [];
     const pinned = !!field('pinnedAt');
     const next = contact();
+    const rel = memo ? linkedMemos(withOpen(), memo.id) : [];
     const tool = (key, name, label, onclick, text) => h(`button${key === 'mt-make' ? '.make' : ''}`,
       { type: 'button', 'data-k': key, 'aria-label': label, onpointerdown: (e) => e.preventDefault(), onclick }, name && icon(name), text);
     const short = (text) => h('span.lb', {}, text);
@@ -732,7 +775,8 @@ export function createMemoUi(ctx) {
         attach.area({ list: atts, label: false, pickers: false, onRemove: discard, onDiscard: discard, messages: ed.messages }),
         // 도구줄의 첨부 메뉴가 누를 파일 입력칸
         h('div.hidden-pickers', { hidden: true }, attach.area({ list: [], label: false, onAdd: addFiles, pc: ctx.desktop.matches })),
-        linked.length > 0 && h('div.linked', {}, h('label', {}, '이 메모에서 만든 할 일'), h('div', {}, openFirst(linked).map((t) => ctx.row(t, { date: true, client: false }))))),
+        linked.length > 0 && h('div.linked', {}, h('label', {}, '이 메모에서 만든 할 일'), h('div', {}, openFirst(linked).map((t) => ctx.row(t, { date: true, client: false })))),
+        rel.length > 0 && h('div.linked', {}, h('label', {}, '연결된 메모'), h('div', {}, rel.map(linkRow)))),
       h('div.tool.sub', {},
         tool('mt-undo', 'undo', '되돌리기', () => step('undo')),
         tool('mt-redo', 'redo', '다시', () => step('redo')),

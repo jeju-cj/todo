@@ -369,6 +369,9 @@ textarea.in.tall{height:160px}
 .linked{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
 .linked>label{font-size:13px;color:var(--ink2)}
 .linked .row{margin:0}
+.lkrow .tx{padding:8px 0;text-align:left;min-width:0}
+.lkrow b{display:block;font-weight:500}
+.linkpick{max-height:45vh;overflow-y:auto}
 .tool{flex:none;display:flex;align-items:center;gap:2px;padding:6px 12px;border-top:1px solid var(--line)}
 .tool button{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 8px;font-size:14px}
 .tool svg.i{width:20px;height:20px}
