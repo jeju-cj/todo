@@ -4,6 +4,7 @@ export const KEYS = {
   data: (path) => `jejucj.todo.data:${path}`,
   token: 'jejucj.todo.token',
   google: 'jejucj.todo.google',
+  googleEmail: 'jejucj.todo.google-email', // 끊은 뒤에도 남겨, 다른 계정이면 묻는다
   path: 'jejucj.todo.path',
   device: 'jejucj.todo.device',
   backupAt: 'jejucj.todo.backup',
@@ -59,6 +60,8 @@ export function createStore(storage) {
   };
   return {
     config, load, save, box, saveBox, shared, google, setGoogle,
+    googleEmail: () => storage.getItem(KEYS.googleEmail) || '',
+    setGoogleEmail: (value) => storage.setItem(KEYS.googleEmail, value),
     backupAt: () => Number(storage.getItem(KEYS.backupAt)) || 0,
     memos: () => box('memos').doc.memos,
     getMemo: (id) => box('memos').doc.memos.find((m) => m.id === id),
