@@ -17,6 +17,7 @@
 
 `widget/`는 문구만 보여 주는 안드로이드 위젯 앱이다. 문구를 고치면 `node widget/make-quotes.js`로
 `quotes.txt`를 다시 만든다(위젯이 하루 한 번 받는다). 빌드 `widget/build.sh`, 시험 `widget/test.sh`.
+설치 파일은 `hanmadi.apk`. 추가 글씨체(SIL OFL)는 `widget/fonts.sh`가 받는다.
 
 ## 실행
 이 폴더(`app`)에서:

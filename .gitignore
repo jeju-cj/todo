@@ -19,3 +19,4 @@ tasks*.json
 *.pem
 
 node_modules/
+widget/fonts/

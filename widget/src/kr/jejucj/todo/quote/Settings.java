@@ -1,92 +1,82 @@
 package kr.jejucj.todo.quote;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
-import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import android.appwidget.AppWidgetManager;
-import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
 
-// 위젯을 놓을 때와 앱 아이콘을 눌렀을 때 뜨는 화면. 설정은 모든 위젯에 같이 적용한다.
+// 위젯을 놓을 때, 위젯을 눌렀을 때, 앱 아이콘을 눌렀을 때 뜨는 화면. 설정은 모든 위젯에 같이 적용한다.
 public class Settings extends Activity {
+    private static final String[] DAYS = {"일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"};
+
+    private Ui ui;
     private Style style;
     private ImageView preview;
-    private final View[] swatches = new View[Style.COLORS.length];
-    private final Button[] fonts = new Button[Style.FONT_NAMES.length];
-    private final View[] backs = new View[Style.BACKS.length];
-    private final Button[] sizes = new Button[QuoteWidget.SIZE_NAMES.length];
-    private final Button[] taps = new Button[Tap.NAMES.length];
+    private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private int sizeChoice = 2;
     private int tap;
     private String app = "";
-    private int widgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private boolean backTab; // 색 줄이 지금 배경색을 고르는 중인지
+    private final LinearLayout[] sizes = new LinearLayout[QuoteWidget.SIZE_NAMES.length];
+    private final View[] dots = new View[8];
+    private final TextView[] colorTabs = new TextView[2];
+    private final LinearLayout[] fonts = new LinearLayout[Style.FONT_NAMES.length];
+    private final LinearLayout[] taps = new LinearLayout[Tap.NAMES.length];
+    private HorizontalScrollView fontScroll;
 
-    private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
-
-    private TextView title(LinearLayout into, String text) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(15);
-        view.setTextColor(0xFF17181A);
-        view.setPadding(0, dp(18), 0, dp(10));
-        into.addView(view);
-        return view;
-    }
-
-    private static GradientDrawable box(int fill, int stroke, int strokeColor, float radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(fill);
-        d.setStroke(stroke, strokeColor);
-        d.setCornerRadius(radius);
-        return d;
-    }
-
-    private static boolean isLight(int c) {
-        return ((c >> 16) & 255) * 0.299 + ((c >> 8) & 255) * 0.587 + (c & 255) * 0.114 > 140;
-    }
-
-    private void chosen(Button button, boolean on) {
-        button.setBackground(box(on ? 0xFF17181A : 0xFFF1F2F4, 0, 0, dp(10)));
-        button.setTextColor(on ? 0xFFFFFFFF : 0xFF17181A);
-    }
+    private boolean adding() { return widgetId != AppWidgetManager.INVALID_APPWIDGET_ID; }
 
     private void show() {
         int[] size = QuoteWidget.SIZE_DP[sizeChoice];
-        float scale = Math.min(1f, Math.min((getResources().getDisplayMetrics().widthPixels - dp(60)) / (float) dp(size[0]), dp(160) / (float) dp(size[1])));
-        Bitmap drawn = style.draw(this, dp(size[0]), dp(size[1]), Quotes.current(this));
-        preview.setImageBitmap(Bitmap.createScaledBitmap(drawn, Math.max(1, (int) (drawn.getWidth() * scale)), Math.max(1, (int) (drawn.getHeight() * scale)), true));
-        // 투명 배경일 때 글자가 잘 보이게 미리보기 바탕을 글자색의 반대로
-        preview.setBackground(box(isLight(style.color) ? 0xFF5B6B7E : 0xFFDDDBD5, 0, 0, dp(18)));
-        for (int i = 0; i < swatches.length; i++) ring(swatches[i], Style.COLORS[i], Style.COLORS[i] == style.color);
-        for (int i = 0; i < backs.length; i++) ring(backs[i], i == 0 ? 0xFFE4E5E9 : Style.BACKS[i], Style.BACKS[i] == style.back);
-        for (int i = 0; i < fonts.length; i++) chosen(fonts[i], i == style.font);
-        for (int i = 0; i < sizes.length; i++) chosen(sizes[i], i == sizeChoice);
+        int width = ui.dp(size[0]);
+        int height = ui.dp(size[1]);
+        Bitmap drawn = style.draw(this, width, height, Quotes.current(this));
+        float scale = Math.min(1f, Math.min((getResources().getDisplayMetrics().widthPixels - ui.dp(56)) / (float) width, ui.dp(164) / (float) height));
+        preview.setImageBitmap(Bitmap.createScaledBitmap(drawn, Math.max(1, (int) (width * scale)), Math.max(1, (int) (height * scale)), true));
+
+        for (int i = 0; i < sizes.length; i++) if (sizes[i] != null) ui.select(sizes[i], i == sizeChoice);
+        ui_tab(colorTabs[0], !backTab);
+        ui_tab(colorTabs[1], backTab);
+        int[] colors = backTab ? Style.BACKS : Style.COLORS;
+        String[] names = backTab ? Style.BACK_NAMES : Style.COLOR_NAMES;
+        int picked = backTab ? style.back : style.color;
+        for (int i = 0; i < dots.length; i++) {
+            dots[i].setBackground(new Ui.Dot(colors[i], colors[i] == picked, getResources().getDisplayMetrics().density));
+            dots[i].setContentDescription((backTab ? "배경 " : "글자 ") + names[i]);
+        }
+        for (int i = 0; i < fonts.length; i++) ui.select(fonts[i], i == style.font);
         for (int i = 0; i < taps.length; i++) {
-            chosen(taps[i], i == tap);
-            taps[i].setText(i == Tap.APP && !app.isEmpty() ? Tap.NAMES[i] + ": " + label(app) : Tap.NAMES[i]);
+            ((TextView) taps[i].getChildAt(0)).setText(i == Tap.APP && tap == Tap.APP && !app.isEmpty() ? label(app) + " 열기" : Tap.NAMES[i]);
+            ui.select(taps[i], i == tap);
         }
     }
 
-    private void ring(View view, int fill, boolean on) {
-        view.setBackground(box(fill, dp(on ? 4 : 1), on ? 0xFF5257D9 : 0xFFC9CCD2, dp(30)));
+    private void ui_tab(TextView tab, boolean on) {
+        tab.setTextColor(on ? Ui.INK : Ui.INK3);
+        tab.setPaintFlags(on ? tab.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG : tab.getPaintFlags() & ~android.graphics.Paint.UNDERLINE_TEXT_FLAG);
     }
 
     private String label(String name) {
@@ -98,86 +88,274 @@ public class Settings extends Activity {
         }
     }
 
+    private LinearLayout.LayoutParams weighted() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        params.setMargins(ui.dp(2), 0, ui.dp(2), 0);
+        return params;
+    }
+
+    // '한마디'를 큰 글자 자리에, 옆에 날짜와 요일
+    private View header() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(22), ui.dp(16), ui.dp(12), ui.dp(12));
+        TextView name = ui.text("한마디", 40, Ui.INK, false);
+        name.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        row.addView(name);
+        Calendar now = Calendar.getInstance();
+        LinearLayout date = ui.column();
+        date.setPadding(ui.dp(14), 0, 0, 0);
+        date.addView(ui.text((now.get(Calendar.MONTH) + 1) + "월 " + now.get(Calendar.DAY_OF_MONTH) + "일", 17, Ui.INK, true));
+        TextView day = ui.text(DAYS[now.get(Calendar.DAY_OF_WEEK) - 1], 13, Ui.INK2, false);
+        day.setPadding(0, ui.dp(3), 0, 0);
+        date.addView(day);
+        row.addView(date, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView save = ui.text(adding() ? "취소" : "저장", 15, Ui.INK, true);
+        save.setPadding(ui.dp(12), ui.dp(14), ui.dp(12), ui.dp(14));
+        save.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (adding()) finish(); else save();
+            }
+        });
+        row.addView(save);
+        return row;
+    }
+
+    private void buildSizes(LinearLayout page) {
+        LinearLayout box = ui.section(page, ui.label("크기"));
+        LinearLayout row = new LinearLayout(this);
+        int[][] shapes = {{16, 16}, {30, 9}, {30, 17}, {24, 24}};
+        for (int i = 0; i < sizes.length; i++) {
+            final int index = i;
+            sizes[i] = ui.cell();
+            sizes[i].setPadding(0, ui.dp(6), 0, ui.dp(8));
+            LinearLayout frame = ui.cell();
+            frame.setMinimumHeight(0);
+            View shape = new View(this);
+            GradientDrawable outline = Ui.box(0, ui.dp(4));
+            shape.setBackground(outline);
+            shape.setTag(outline);
+            frame.addView(shape, new LinearLayout.LayoutParams(ui.dp(shapes[i][0]), ui.dp(shapes[i][1])));
+            sizes[i].addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(26)));
+            sizes[i].addView(ui.text(QuoteWidget.SIZE_NAMES[i], 13, Ui.INK2, false));
+            sizes[i].setContentDescription("크기 " + QuoteWidget.SIZE_NAMES[i]);
+            sizes[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { sizeChoice = index; show(); }
+            });
+            row.addView(sizes[i], weighted());
+        }
+        box.addView(row);
+    }
+
+    private void buildColors(LinearLayout page) {
+        LinearLayout head = new LinearLayout(this);
+        head.addView(ui.label("색"), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        for (int i = 0; i < 2; i++) {
+            final boolean back = i == 1;
+            colorTabs[i] = ui.text(back ? "배경" : "글자", 14, Ui.INK, true);
+            colorTabs[i].setPadding(ui.dp(10), 0, ui.dp(4), ui.dp(10));
+            colorTabs[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { backTab = back; show(); }
+            });
+            head.addView(colorTabs[i]);
+        }
+        LinearLayout box = ui.section(page, head);
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < dots.length; i++) {
+            final int index = i;
+            dots[i] = new View(this);
+            dots[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (backTab) style.back = Style.BACKS[index]; else style.color = Style.COLORS[index];
+                    show();
+                }
+            });
+            row.addView(dots[i], new LinearLayout.LayoutParams(0, ui.dp(40), 1));
+        }
+        box.addView(row);
+    }
+
+    private void buildFonts(LinearLayout page) {
+        LinearLayout box = ui.section(page, ui.label("글씨체 " + Style.FONT_NAMES.length + "가지, 옆으로 밀어 보세요"));
+        fontScroll = new HorizontalScrollView(this);
+        fontScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < fonts.length; i++) {
+            final int index = i;
+            fonts[i] = ui.cell();
+            fonts[i].setPadding(0, ui.dp(5), 0, ui.dp(7));
+            TextView sample = ui.text("한글", 21, Ui.INK2, false);
+            sample.setTypeface(Style.face(this, i));
+            sample.setIncludeFontPadding(true);
+            fonts[i].addView(sample);
+            fonts[i].addView(ui.text(Style.FONT_NAMES[i], 11, Ui.INK2, false));
+            fonts[i].setContentDescription("글씨체 " + Style.FONT_NAMES[i]);
+            fonts[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { style.font = index; show(); }
+            });
+            row.addView(fonts[i], new LinearLayout.LayoutParams(ui.dp(64), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        fontScroll.addView(row);
+        box.addView(fontScroll);
+    }
+
+    private void buildTaps(LinearLayout page) {
+        LinearLayout box = ui.section(page, ui.label("위젯을 누르면"));
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < taps.length; i++) {
+            final int index = i;
+            taps[i] = ui.cell();
+            TextView name = ui.text(Tap.NAMES[i], 14, Ui.INK2, false);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+            taps[i].addView(name);
+            taps[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (index == Tap.APP) { pickApp(); return; }
+                    tap = index;
+                    show();
+                }
+            });
+            row.addView(taps[i], weighted());
+        }
+        box.addView(row);
+    }
+
     private void pickApp() {
         final PackageManager pm = getPackageManager();
         final List<ResolveInfo> found = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
         Collections.sort(found, new ResolveInfo.DisplayNameComparator(pm));
-        List<String> names = new ArrayList<String>();
-        for (ResolveInfo info : found) names.add(info.loadLabel(pm).toString());
-        ArrayAdapter<String> rows = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, names) {
-            @Override
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Light_NoActionBar);
+
+        LinearLayout page = ui.column();
+        page.setBackgroundColor(Ui.BG);
+        page.setFitsSystemWindows(true);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(ui.dp(22), ui.dp(16), ui.dp(12), ui.dp(12));
+        LinearLayout titles = ui.column();
+        titles.addView(ui.text("열 앱 고르기", 19, Ui.INK, true));
+        TextView sub = ui.text("위젯을 누르면 열립니다", 13, Ui.INK2, false);
+        sub.setPadding(0, ui.dp(4), 0, 0);
+        titles.addView(sub);
+        head.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView close = ui.text("닫기", 15, Ui.INK, true);
+        close.setPadding(ui.dp(12), ui.dp(14), ui.dp(12), ui.dp(14));
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { dialog.dismiss(); }
+        });
+        head.addView(close);
+        page.addView(head);
+
+        ListView list = new ListView(this);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Ui.LINE));
+        list.setDividerHeight(ui.dp(1));
+        list.setAdapter(new BaseAdapter() {
+            public int getCount() { return found.size(); }
+            public Object getItem(int position) { return found.get(position); }
+            public long getItemId(int position) { return position; }
             public View getView(int position, View reuse, ViewGroup parent) {
-                TextView row = (TextView) super.getView(position, reuse, parent);
-                android.graphics.drawable.Drawable icon = found.get(position).loadIcon(pm);
-                icon.setBounds(0, 0, dp(34), dp(34));
-                row.setCompoundDrawables(icon, null, null, null);
-                row.setCompoundDrawablePadding(dp(12));
+                LinearLayout row = (LinearLayout) reuse;
+                if (row == null) {
+                    row = new LinearLayout(Settings.this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(ui.dp(22), ui.dp(12), ui.dp(22), ui.dp(12));
+                    row.addView(new ImageView(Settings.this), new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
+                    TextView name = ui.text("", 15, Ui.INK, false);
+                    name.setPadding(ui.dp(14), 0, 0, 0);
+                    row.addView(name);
+                }
+                ((ImageView) row.getChildAt(0)).setImageDrawable(found.get(position).loadIcon(pm));
+                ((TextView) row.getChildAt(1)).setText(found.get(position).loadLabel(pm));
                 return row;
             }
-        };
-        new AlertDialog.Builder(this).setTitle("열 앱 고르기").setAdapter(rows, new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface dialog, int which) {
-                app = found.get(which).activityInfo.packageName;
+        });
+        list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                app = found.get(position).activityInfo.packageName;
                 tap = Tap.APP;
+                dialog.dismiss();
                 show();
             }
-        }).show();
+        });
+        page.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        dialog.setContentView(page);
+        lightBars(dialog.getWindow());
+        dialog.show();
     }
 
-    // 한 줄에 같은 너비로 놓는 선택 단추들
-    private Button[] choices(LinearLayout into, Button[] buttons, String[] names, final Pickup pickup) {
-        LinearLayout line = new LinearLayout(this);
-        for (int i = 0; i < names.length; i++) {
-            final int index = i;
-            buttons[i] = plain(names[i]);
-            buttons[i].setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { pickup.pick(index); }
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
-            params.setMargins(dp(2), 0, dp(2), 0);
-            line.addView(buttons[i], params);
+    private static void lightBars(android.view.Window window) {
+        window.setStatusBarColor(Ui.BG);
+        window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+    }
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        ui = new Ui(this);
+        widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+        setResult(RESULT_CANCELED, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
+        style = Style.load(this);
+        tap = Math.max(0, Math.min(Tap.NAMES.length - 1, Style.prefs(this).getInt("action", Tap.SETUP)));
+        app = Style.prefs(this).getString("app", "");
+        sizeChoice = Math.max(0, Math.min(sizes.length - 1, Style.prefs(this).getInt("sizeChoice", 2)));
+        // 놓여 있는 위젯에서 열었으면 그 크기로 미리 보여 준다
+        AppWidgetProviderInfo placed = adding() ? AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId) : null;
+        for (int i = 0; placed != null && i < sizes.length; i++) {
+            if (placed.provider.getClassName().equals(QuoteWidget.SIZE_CLASSES[i].getName())) sizeChoice = i;
         }
-        into.addView(line);
-        return buttons;
-    }
 
-    private interface Pickup { void pick(int index); }
+        LinearLayout screen = ui.column();
+        screen.setBackgroundColor(Ui.BG);
+        screen.setFitsSystemWindows(true);
+        LinearLayout page = ui.column();
+        page.addView(header());
 
-    private Button plain(String text) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setAllCaps(false);
-        button.setPadding(0, 0, 0, 0);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setStateListAnimator(null);
-        return button;
-    }
+        preview = new ImageView(this);
+        preview.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable wall = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFF6F8FB0, 0xFFD9A58A, 0xFF40505F});
+        wall.setCornerRadius(ui.dp(24));
+        preview.setBackground(wall);
+        LinearLayout.LayoutParams stage = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(184));
+        stage.setMargins(ui.dp(16), 0, ui.dp(16), 0);
+        page.addView(preview, stage);
 
-    private void circles(LinearLayout into, View[] views, String[] names, final Pickup pickup) {
-        LinearLayout row = null;
-        for (int i = 0; i < names.length; i++) {
-            if (i % 4 == 0) {
-                row = new LinearLayout(this);
-                into.addView(row);
+        // 이미 놓는 중인 위젯의 크기는 앱이 바꾸지 못하므로, 새로 놓을 때만 보인다
+        if (!adding()) buildSizes(page);
+        buildColors(page);
+        buildFonts(page);
+        buildTaps(page);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(page);
+        screen.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        TextView main = ui.text(adding() ? "저장" : "홈 화면에 놓기", 15, Ui.BG, true);
+        main.setGravity(Gravity.CENTER);
+        main.setBackground(Ui.box(Ui.INK, ui.dp(16)));
+        main.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (adding()) save(); else pin();
             }
-            final int index = i;
-            LinearLayout cell = new LinearLayout(this);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            cell.setPadding(0, 0, 0, dp(10));
-            views[i] = new View(this);
-            cell.addView(views[i], new LinearLayout.LayoutParams(dp(40), dp(40)));
-            TextView name = new TextView(this);
-            name.setText(names[i]);
-            name.setTextSize(12);
-            name.setTextColor(0xFF777B83);
-            cell.addView(name);
-            cell.setContentDescription(names[i]);
-            cell.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { pickup.pick(index); }
-            });
-            row.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        });
+        LinearLayout.LayoutParams bottom = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(52));
+        bottom.setMargins(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(14));
+        screen.addView(main, bottom);
+
+        setContentView(screen);
+        lightBars(getWindow());
+        show();
+        // 고른 글씨체가 보이게 옆으로 밀어 둔다
+        fontScroll.post(new Runnable() {
+            public void run() { fontScroll.scrollTo(Math.max(0, (style.font - 2) * ui.dp(64)), 0); }
+        });
+        // 앱만 연 경우에도 새 문구를 받아 둔다
+        if (Quotes.stale(this)) {
+            new Thread() {
+                @Override
+                public void run() { if (Quotes.refresh(getApplicationContext())) QuoteWidget.renderAll(getApplicationContext()); }
+            }.start();
         }
     }
 
@@ -201,115 +379,9 @@ public class Settings extends Activity {
         QuoteWidget.renderAll(this);
     }
 
-    @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        setResult(RESULT_CANCELED, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
-        style = Style.load(this);
-
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(20), dp(20), dp(20));
-        page.setBackgroundColor(0xFFFFFFFF);
-
-        tap = Style.prefs(this).getInt("action", Tap.SETUP);
-        app = Style.prefs(this).getString("app", "");
-        sizeChoice = Math.max(0, Math.min(sizes.length - 1, Style.prefs(this).getInt("sizeChoice", 2)));
-        // 놓여 있는 위젯에서 열었으면 그 크기로 미리 보여 준다
-        android.appwidget.AppWidgetProviderInfo placed = widgetId == AppWidgetManager.INVALID_APPWIDGET_ID
-                ? null : AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId);
-        for (int i = 0; placed != null && i < sizes.length; i++) {
-            if (placed.provider.getClassName().equals(QuoteWidget.SIZE_CLASSES[i].getName())) sizeChoice = i;
-        }
-
-        preview = new ImageView(this);
-        preview.setScaleType(ImageView.ScaleType.CENTER);
-        page.addView(preview, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(176)));
-
-        // 이미 놓은 위젯의 크기는 앱이 바꾸지 못하므로, 새로 놓을 때만 보인다
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            title(page, "위젯 크기");
-            choices(page, sizes, QuoteWidget.SIZE_NAMES, new Pickup() {
-                public void pick(int i) { sizeChoice = i; show(); }
-            });
-        } else {
-            for (int i = 0; i < sizes.length; i++) sizes[i] = plain("");
-        }
-
-        title(page, "글자색");
-        circles(page, swatches, Style.COLOR_NAMES, new Pickup() {
-            public void pick(int i) { style.color = Style.COLORS[i]; show(); }
-        });
-        title(page, "배경색");
-        circles(page, backs, Style.BACK_NAMES, new Pickup() {
-            public void pick(int i) { style.back = Style.BACKS[i]; show(); }
-        });
-
-        title(page, "글씨체");
-        choices(page, fonts, Style.FONT_NAMES, new Pickup() {
-            public void pick(int i) { style.font = i; show(); }
-        });
-        for (int i = 0; i < fonts.length; i++) fonts[i].setTypeface(Style.face(this, i));
-
-        title(page, "위젯을 누르면");
-        for (int i = 0; i < taps.length; i++) {
-            final int index = i;
-            taps[i] = plain(Tap.NAMES[i]);
-            taps[i].setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    if (index == Tap.APP) { pickApp(); return; }
-                    tap = index;
-                    show();
-                }
-            });
-            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-            line.setMargins(0, 0, 0, dp(6));
-            page.addView(taps[i], line);
-        }
-
-        Button done = new Button(this);
-        done.setText("저장");
-        done.setTextColor(0xFFFFFFFF);
-        done.setBackground(box(0xFF17181A, 0, 0, dp(12)));
-        done.setStateListAnimator(null);
-        done.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { save(); }
-        });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
-        params.setMargins(0, dp(22), 0, 0);
-        page.addView(done, params);
-
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            Button place = plain("홈 화면에 놓기");
-            place.setBackground(box(0xFFFFFFFF, dp(1), 0xFF17181A, dp(12)));
-            place.setTextColor(0xFF17181A);
-            place.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { pin(); }
-            });
-            LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
-            below.setMargins(0, dp(8), 0, 0);
-            page.addView(place, below);
-        }
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
-        scroll.setBackgroundColor(0xFFFFFFFF);
-        scroll.addView(page);
-        setContentView(scroll);
-        show();
-        // 앱만 연 경우에도 새 문구를 받아 둔다
-        if (Quotes.stale(this)) {
-            new Thread() {
-                @Override
-                public void run() { if (Quotes.refresh(getApplicationContext())) QuoteWidget.renderAll(getApplicationContext()); }
-            }.start();
-        }
-    }
-
     private void save() {
         store();
-        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+        if (adding()) {
             QuoteWidget.render(this, AppWidgetManager.getInstance(this), widgetId);
             setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
         } else {

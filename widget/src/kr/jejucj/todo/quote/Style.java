@@ -19,8 +19,10 @@ final class Style {
     // 첫 번째는 투명
     static final String[] BACK_NAMES = {"투명", "흰색", "검정", "크림", "남색", "초록", "귤", "분홍"};
     static final int[] BACKS = {0x00000000, 0xFFFFFFFF, 0xFF17181A, 0xFFF6E7C8, 0xFF24306B, 0xFF1F6F5C, 0xFFFF9F43, 0xFFFFB3C1};
-    static final String[] FONT_NAMES = {"고딕", "명조", "손글씨", "붓", "둥근"};
-    private static final String[] FONT_FILES = {null, "myeongjo.ttf", "pen.ttf", "brush.ttf", "round.ttf"};
+    static final String[] FONT_NAMES = {"고딕", "명조", "손글씨", "붓", "둥근", "개구", "주아", "도현", "굵은", "바탕", "돋움", "감자꽃", "멜로디"};
+    // 고른 값은 순번으로 저장하므로 새 글씨체는 뒤에만 더한다
+    private static final String[] FONT_FILES = {null, "myeongjo.ttf", "pen.ttf", "brush.ttf", "round.ttf", "gaegu.ttf", "jua.ttf",
+            "dohyeon.ttf", "blackhan.ttf", "batang.ttf", "dodum.ttf", "gamja.ttf", "melody.ttf"};
 
     int color = 0xFFFFFFFF;
     int back = 0;
@@ -39,8 +41,12 @@ final class Style {
 
     void save(Context c) { prefs(c).edit().putInt("color", color).putInt("back", back).putInt("font", font).apply(); }
 
+    private static final Typeface[] LOADED = new Typeface[13];
+
     static Typeface face(Context c, int font) {
-        return FONT_FILES[font] == null ? Typeface.DEFAULT_BOLD : Typeface.createFromAsset(c.getAssets(), FONT_FILES[font]);
+        if (FONT_FILES[font] == null) return Typeface.DEFAULT_BOLD;
+        if (LOADED[font] == null) LOADED[font] = Typeface.createFromAsset(c.getAssets(), FONT_FILES[font]);
+        return LOADED[font];
     }
 
     Bitmap draw(Context c, int width, int height, String text) {

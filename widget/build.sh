@@ -13,9 +13,11 @@ cp "$fonts/NanumPen.ttf" "$tmp/assets/pen.ttf"
 cp "$fonts/NanumBrush.ttf" "$tmp/assets/brush.ttf"
 cp "$fonts/NanumSquareRoundB.ttf" "$tmp/assets/round.ttf"
 cp /usr/share/doc/fonts-nanum/copyright "$tmp/assets/FONTS-LICENSE.txt"
+[ -f "$here/fonts/jua.ttf" ] || "$here/fonts.sh"
+cp "$here"/fonts/* "$tmp/assets/"
 aapt2 compile --dir "$here/res" -o "$tmp/res.zip"
 aapt2 link -o "$tmp/base.apk" -I "$jar" --manifest "$here/AndroidManifest.xml" --java "$tmp/gen" -A "$tmp/assets" \
-  --min-sdk-version 23 --target-sdk-version 34 --version-code 3 --version-name 2.1 "$tmp/res.zip"
+  --min-sdk-version 23 --target-sdk-version 34 --version-code 4 --version-name 3.0 "$tmp/res.zip"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d "$tmp/classes" $(find "$here/src" "$tmp/gen" -name '*.java')
 dalvik-exchange --dex --output="$tmp/classes.dex" "$tmp/classes"
 (cd "$tmp" && zip -q base.apk classes.dex)
