@@ -235,3 +235,18 @@ test('오늘의 한마디: 고전 명언은 없고, 일본 카피는 원문과 �
   assert.equal(ads.length, 52);
   assert.deepEqual(ads.filter((q) => !/[぀-ヿ一-鿿]/.test(q.source.split('\n')[0])), []);
 });
+
+test('시작 화면 한마디는 명조: 글꼴을 함께 싣고, 문구의 글자를 모두 담는다', async () => {
+  const { readFileSync, statSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  const css = read('styles.css');
+  assert.match(css, /@font-face\{font-family:"Hanmadi Myeongjo";src:url\(fonts\/myeongjo\.woff2\)/);
+  assert.match(css, /#splash\{[^}]*font-family:"Hanmadi Myeongjo",[^}]*serif/);
+  assert.ok(read('sw.js').includes("'./fonts/myeongjo.woff2'"), '오프라인에서도 보이게');
+  assert.ok(statSync(new URL('../fonts/myeongjo.woff2', import.meta.url)).size < 400000);
+  const has = new Set(read('fonts/myeongjo.txt'));
+  const { QUOTES } = await import('../src/core/quotes.js');
+  const used = [...new Set(QUOTES.map((q) => q.text + q.source).join('').replaceAll('\n', ''))];
+  assert.deepEqual(used.filter((c) => !has.has(c)), [], 'fonts/make.sh를 다시 실행한다');
+  assert.match(read('fonts/OFL.txt'), /Open Font License/i);
+});

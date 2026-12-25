@@ -13,6 +13,7 @@ const SHELL = [
   './src/sync/google-auth.js', './src/sync/drive.js', './src/sync/remote.js', './src/sync/connect.js', './src/ui/google-link.js', './src/core/quotes.js', './src/core/history.js', './src/ui/print.js',
   './src/core/expand.js', './src/core/reopen.js', './src/ui/weekbox.js',
   './src/ui/back.js', './src/ui/motion.js',
+  './fonts/myeongjo.woff2',
   './src/theme-boot.js', './src/core/splash.js', './src/ui/splash.js', './src/ui/themepicker.js',
 ];
 const SHELL_URLS = new Set(SHELL.map((p) => new URL(p, self.location).href));

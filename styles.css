@@ -593,7 +593,8 @@ textarea.in.tall{height:160px}
 .m-tabs .on{color:var(--ink);font-weight:700}
 
 /* 시작 화면: 오늘의 한마디 */
-#splash{position:fixed;inset:0;z-index:20;width:100%;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:40px 32px;transform:none;transition:opacity 1s ease-in-out}
+@font-face{font-family:"Hanmadi Myeongjo";src:url(fonts/myeongjo.woff2) format("woff2");font-weight:700;font-display:block}
+#splash{font-family:"Hanmadi Myeongjo","Noto Serif KR","Noto Serif CJK KR",serif;position:fixed;inset:0;z-index:20;width:100%;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:40px 32px;transform:none;transition:opacity 1s ease-in-out}
 #splash:active,#splash.out:active{opacity:1}
 #splash.out,#splash.out:active{opacity:0}
 #splash:focus-visible{outline:0}
