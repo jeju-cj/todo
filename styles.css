@@ -605,3 +605,22 @@ textarea.in.tall{height:160px}
 #splash small{display:block;white-space:pre-line;text-align:right;font-size:15px;color:var(--ink2);margin-top:16px}
 @media print{#themer,#splash{display:none!important}}
 @media (prefers-reduced-motion:reduce){.tp-sw i{transition:none}}
+
+/* 달력 미리보기: PC는 마우스를 올리면, 폰은 길게 누르면. 요약만 */
+.weekbox .grid button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.peek{position:fixed;z-index:60;width:max-content;max-width:min(280px,calc(100vw - 16px));padding:10px 12px;border-radius:12px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:0 8px 28px rgba(0,0,0,.18);font-size:13px;line-height:1.4;pointer-events:none}
+.peek[hidden]{display:none}
+.peek .pk-h{display:flex;flex-direction:column;gap:1px;margin-bottom:6px}
+.peek .pk-h b{font-size:14px}
+.peek .pk-h small{color:var(--ink2);font-size:12px}
+.peek ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.peek li{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink)}
+.peek li i{width:6px;height:6px;border-radius:3px;flex:none}
+.peek li i.p{width:7px;height:2px;border-radius:0;background:var(--ring)}
+.peek li i.g{width:2.5px;height:11px;border-radius:1px;background:var(--gc)}
+.peek li i.sq{border:1.3px solid currentColor;border-radius:0;transform:rotate(45deg)}
+.peek li time{color:var(--ink2);font-variant-numeric:tabular-nums;flex:none}
+.peek li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.peek li small{color:var(--ink3);flex:none}
+.peek p{margin:0;color:var(--ink2)}
+.peek .pk-more{margin-top:6px;font-size:12px}

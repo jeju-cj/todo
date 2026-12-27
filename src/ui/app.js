@@ -523,6 +523,7 @@ export function startApp({ store, sync, blobs, extras }) {
         late, has, marks, holiday: isHoliday(date), name: holidayName(date) ? holidayShort(date) : '',
         label: `${dayTitle(date)}${late ? ', 지난 마감 있음' : has ? ', 할 일 있음' : ''}`,
         openLabel: `${dayTitle(date)}, 할 일 ${count}건, 일정 ${eventsOn(lists.events, date).length}건, 메모 ${memosOn(lists.memos, date).length}건`,
+        peek: () => peekFor(items, date, lists),
       };
     });
   }
@@ -626,6 +627,30 @@ export function startApp({ store, sync, blobs, extras }) {
       memosOn(lists.memos, date).length > 0 && 'sq',
     ].filter(Boolean);
     return { marks: marks.slice(0, 4), count: open.length + planned.length };
+  }
+
+  // 달력 미리보기(PC 마우스 올리기, 폰 길게 누르기): 그날 요약만. 전체는 날짜를 누르면 아래 목록에.
+  function peekFor(items, date, lists) {
+    const { real, plan } = onDay(items, date, today);
+    const open = real.filter((t) => !t.done && dueOf(t) === date);
+    const planned = plan.filter((t) => !NEAR_DAILY(t));
+    const evs = eventsOn(lists.events, date);
+    const memos = memosOn(lists.memos, date);
+    const done = real.filter((t) => t.done).length;
+    const late = date < today;
+    const rows = [
+      ...evs.map((e) => ({ mark: 'g', time: eventTime(e), text: eventTitle(e) })),
+      ...open.map((t) => ({ mark: late ? 'x' : t.area === 'life' ? 'f' : 'w', text: String(t.title ?? ''), sub: t.client || '' })),
+      ...planned.map((t) => ({ mark: 'p', text: String(t.title ?? ''), sub: '반복 예정' })),
+      ...memos.map((m) => ({ mark: 'sq', text: titleOf(m) })),
+    ];
+    const counts = [
+      open.length + planned.length && `할 일 ${open.length + planned.length}`,
+      done && `완료 ${done}`,
+      evs.length && `일정 ${evs.length}`,
+      memos.length && `메모 ${memos.length}`,
+    ].filter(Boolean).join(' · ');
+    return { title: dayTitle(date), counts, rows };
   }
 
   function sideMenu(items) {

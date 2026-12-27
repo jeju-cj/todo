@@ -12,6 +12,10 @@ const SLIDE_MS = 220;
 const FADE_MS = 120;
 const EASE = 'cubic-bezier(.32,.72,0,1)';
 const SWIPE = 40;
+const HOVER_MS = 180;   // PC: 마우스를 올리고 잠깐 뒤에 미리보기
+const HOLD_MS = 450;    // 폰: 길게 누르기
+const HOLD_SLOP = 8;    // 이만큼 움직이면 길게 누르기가 아니다
+const PEEK_ROWS = 5;    // 미리보기는 요약만, 나머지는 '외 N건'
 
 const LEGEND = [['w', '업무'], ['f', '생활'], ['x', '지남'], ['p', '예정'], ['sq', '메모'], ['g', '일정']];
 
@@ -112,6 +116,8 @@ export function createWeekBox({ today, selected, select, onIdle }) {
       g.axis = axisOf(dx, dy);
       if (!g.axis) return;
       try { g.el.setPointerCapture(g.id); } catch { /* 이미 끝난 포인터 */ }
+      holdEnd();
+      hidePeek();
       if (g.axis === 'y') {
         clearTimeout(timer);
         fix(g.el);
@@ -176,23 +182,122 @@ export function createWeekBox({ today, selected, select, onIdle }) {
     box.querySelector(`[data-k="wk-${next}"]`)?.focus({ preventScroll: true });
   }
 
+  /* ---------- 미리보기(PC 마우스 올리기, 폰 길게 누르기) ---------- */
+  let pop = null;        // body에 붙는 말풍선 하나(달력 안은 transform·overflow라 잘린다)
+  let hoverTimer;
+  let hold = null;
+
+  function hidePeek() {
+    clearTimeout(hoverTimer);
+    const was = pop && !pop.hidden;
+    if (pop) { pop.hidden = true; pop.owner_ = null; }
+    if (was) setTimeout(onIdle); // 보는 동안 미뤄 둔 새로고침
+    removeEventListener('pointerdown', onAnyDown, true);
+    removeEventListener('scroll', hidePeek, true);
+    removeEventListener('resize', hidePeek);
+  }
+  function onAnyDown(e) { if (!pop?.contains(e.target)) hidePeek(); }
+
+  function showPeek(button, touch) {
+    const info = button.peek_?.();
+    if (!info || (!touch && info.rows.length === 0)) return hidePeek();
+    if (!pop) {
+      pop = h('div.peek', { role: 'tooltip', id: 'cal-peek' });
+      pop.hidden = true;
+      document.body.append(pop);
+    }
+    const rows = info.rows.slice(0, PEEK_ROWS);
+    const more = info.rows.length - rows.length;
+    pop.replaceChildren(
+      h('div.pk-h', {}, h('b', {}, info.title), info.counts && h('small', {}, info.counts)),
+      rows.length
+        ? h('ul', {}, rows.map((r) => h('li', {}, h(`i.${r.mark}`), r.time && h('time', {}, r.time), h('span', {}, r.text), r.sub && h('small', {}, r.sub))))
+        : h('p', {}, '할 일·일정이 없어요'),
+      more > 0 && h('p.pk-more', {}, `외 ${more}건`));
+    pop.owner_ = button;
+    pop.touch_ = touch;
+    pop.hidden = false;
+    // 날짜 칸 아래(공간이 없으면 위), 화면 밖으로 나가지 않게
+    const r = button.getBoundingClientRect();
+    const w = pop.offsetWidth;
+    const ph = pop.offsetHeight;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    const below = r.bottom + 6 + ph <= innerHeight - 8;
+    pop.style.left = `${left}px`;
+    pop.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - ph)}px`;
+    button.setAttribute('aria-describedby', 'cal-peek');
+    addEventListener('scroll', hidePeek, true);
+    addEventListener('resize', hidePeek);
+    if (touch) setTimeout(() => addEventListener('pointerdown', onAnyDown, true));
+  }
+
+  function onOver(e) {
+    if (e.pointerType !== 'mouse' || gesture) return; // 마우스만(터치는 길게 누르기)
+    const b = e.target.closest?.('.grid button');
+    if (!b || b.inert || pop?.owner_ === b) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => { if (b.isConnected && !gesture) showPeek(b, false); }, pop && !pop.hidden ? 0 : HOVER_MS);
+  }
+  function onOut(e) {
+    if (e.pointerType !== 'mouse') return;
+    const b = e.target.closest?.('.grid button');
+    if (b && b.contains(e.relatedTarget)) return;
+    clearTimeout(hoverTimer);
+    if (!e.relatedTarget?.closest?.('.grid button')) hidePeek();
+  }
+
+  function holdMove(e) {
+    if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) holdEnd();
+  }
+  function holdEnd() {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    hold = null;
+    removeEventListener('pointermove', holdMove);
+    removeEventListener('pointerup', holdEnd);
+    removeEventListener('pointercancel', holdEnd);
+  }
+  function holdStart(e, el) {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    const b = e.target.closest?.('.grid button');
+    if (!b || b.inert) return;
+    holdEnd();
+    hold = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+      holdEnd();
+      if (!b.isConnected || gesture?.axis) return;
+      el.peeked = true; // 손을 떼며 생기는 click은 날짜 선택으로 치지 않는다
+      try { navigator.vibrate?.(8); } catch { /* 진동 없는 기기 */ }
+      showPeek(b, true);
+    }, HOLD_MS) };
+    addEventListener('pointermove', holdMove);
+    addEventListener('pointerup', holdEnd);
+    addEventListener('pointercancel', holdEnd);
+  }
+
   function render(describe) {
     const date = selected();
     const grid = monthGrid(date);
     const month = parts(date).m;
-    const el = h('div.weekbox.rule', { onpointerdown: onDown, onkeydown: onKey },
+    hidePeek();
+    holdEnd();
+    const el = h('div.weekbox.rule', {
+      onpointerdown: (e) => { el.peeked = false; holdStart(e, el); onDown(e); },
+      onpointerover: onOver, onpointerout: onOut, onkeydown: onKey,
+      oncontextmenu: (e) => { if (e.target.closest('.grid button')) e.preventDefault(); },
+    },
       h('div.dow', { 'aria-hidden': 'true' }, [...DAYS].map((d) => h('span', {}, d))),
       h('div.clip', {}, h('div.grid', {}, grid.dates.map((day) => {
         const info = describe(day);
         const state = `${day === date ? '.on' : ''}${day === today() ? '.today' : ''}${info.holiday ? '.hol' : ''}${parts(day).m === month ? '' : '.out'}`;
         const button = h(`button${state}`, {
           type: 'button', 'data-k': `wk-${day}`, 'aria-pressed': String(day === date),
-          onclick: () => { if (!el.dragged) select(day); },
+          onclick: () => { if (el.peeked) { el.peeked = false; return; } if (!el.dragged) { hidePeek(); select(day); } },
         }, h('b', {}, String(parts(day).d)),
         // 둘째 줄: 접힘은 점, 펼침은 공휴일 이름
         h(`span.second${info.name ? '' : '.bare'}`, {}, h(`u${info.late ? '.lt' : info.has ? '' : '.no'}`), h('span.nm', {}, info.name)),
         h('span.mk', {}, info.marks.map((m) => h(`i.${m}`))));
         button.labels_ = [info.label, info.openLabel];
+        button.peek_ = info.peek;
         return button;
       }))),
       h('div.more-rows', {}, h('div', {},
@@ -206,5 +311,5 @@ export function createWeekBox({ today, selected, select, onIdle }) {
     return el;
   }
 
-  return { render, step, isOpen: () => open, busy: () => !!gesture };
+  return { render, step, isOpen: () => open, busy: () => !!gesture || !!hold || (pop != null && !pop.hidden && !!pop.touch_) };
 }
