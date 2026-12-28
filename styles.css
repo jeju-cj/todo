@@ -796,3 +796,53 @@ body.pn-dragging .pn-zone{outline:1.5px dashed var(--line);outline-offset:4px;bo
 .pn:hover .pn-aside{visibility:hidden}
 @media (hover:none){#app .pn-zone .pn-off{opacity:1}.pn .pn-aside{display:none}}
 .sw-sub{font-size:12px;color:var(--ink3)}
+
+/* 패널 설정 톱니: 끄기 X 옆, 마우스를 올리면 보인다 */
+#app .pn-zone .pn-set{position:absolute;top:-4px;right:26px;width:26px;height:26px;min-width:0;min-height:26px;padding:0;display:grid;place-items:center;border-radius:6px;color:var(--ink3);opacity:0;transition:opacity .12s}
+#app .pn-zone .pn-set svg.i{width:15px;height:15px}
+#app .pn-zone .pn:hover .pn-set,#app .pn-zone .pn-set:focus-visible{opacity:1}
+#app .pn-zone .pn-set:hover{color:var(--ink);background:var(--bg2)}
+@media (hover:none){#app .pn-zone .pn-set{opacity:1}}
+
+/* 시계 */
+svg.ck{display:block;width:100%;height:100%}
+.ck-face{fill:none;stroke:var(--line);stroke-width:1.6}
+.ck-tk{stroke:var(--ink2);stroke-width:1.8;stroke-linecap:round}
+.ck-dt{fill:var(--ink2)}
+.ck-num{font-size:12px;font-weight:600;fill:var(--ink2)}
+.ck-h{stroke:var(--ink);stroke-width:3.6;stroke-linecap:round}
+.ck-m{stroke:var(--ink);stroke-width:2.4;stroke-linecap:round}
+.ck-s{stroke:var(--fab);stroke-width:1.1;stroke-linecap:round}
+.ck-c{fill:var(--ink)}
+.ck-bare .ck-h{stroke-width:4.4}.ck-bare .ck-m{stroke-width:3}
+.ck-box{width:132px;height:132px;margin:2px auto 6px}
+.ck-pick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.ck-opt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:12px;font-size:12.5px;color:var(--ink2);border:1px solid var(--line)}
+.ck-opt svg.ck{width:52px;height:52px}
+.ck-opt[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
+
+/* 날씨: 아이콘·숫자 위주 */
+.wx-ic{width:22px;height:22px;flex:none;fill:none;stroke:var(--ink2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.wx-ic .wx-fill{fill:var(--bg)}
+.wx-ic .wx-rain{stroke:var(--gc)}
+.wx-ic .wx-dot{fill:var(--ink2);stroke:none}
+.wx-ic .wx-bolt{stroke:var(--fab)}
+.wx-mi{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wx-now{display:flex;align-items:center;gap:8px;padding:2px 8px 8px}
+.wx-now>.wx-ic{width:30px;height:30px}
+.wx-t{font-size:30px;font-weight:300;letter-spacing:-1px;line-height:1;color:var(--ink)}
+.wx-hl{display:flex;flex-direction:column;font-size:11.5px;line-height:1.25;color:var(--ink3);font-variant-numeric:tabular-nums}
+.wx-hl span:first-child{color:var(--ink2)}
+.wx-mx{margin-left:auto;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.wx-mx span{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+.wx-hours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:0 4px;padding-top:8px;border-top:1px solid var(--line)}
+.wx-hr{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--ink3)}
+.wx-hr .wx-ic{width:18px;height:18px}
+.wx-hr b{font-size:12.5px;font-weight:600;color:var(--ink)}
+.wx-hr small{font-size:10.5px;min-height:13px;color:var(--ink3)}
+.wx-hr small.wet{color:var(--gc);font-weight:600}
+.wx-find{display:flex;gap:8px;margin-top:8px}
+.wx-find .in{flex:1;min-width:0}
+.wx-found{display:flex;flex-direction:column;margin-top:6px}
+.wx-found button{display:flex;align-items:baseline;gap:8px;min-height:40px;padding:0 4px;text-align:left;border-bottom:1px solid var(--line)}
+.wx-found small{font-size:12px;color:var(--ink3)}

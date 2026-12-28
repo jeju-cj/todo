@@ -710,7 +710,7 @@ export function startApp({ store, sync, blobs, extras }) {
   // 넓은 PC 화면의 좌우 칸(design: 왼쪽 기념일·습관, 오른쪽 타임라인·이번 주)
   let panelsApi = null;
   const panels = () => (panelsApi ??= createPanels({
-    store, share: (patch) => share(patch), today: () => today, render,
+    store, share: (patch) => share(patch), today: () => today, render, openSettings: (part) => openSettings(part),
     openItem: (id) => { flushDetail(); ui.selected = id; ui.detailMessages = []; ui.detailSavedAt = 0; ui.detailOpen = new Set(); render(); },
   }));
   const panelCtx = (items) => ({ date: ui.view === '오늘' ? ui.day : today, items, memos: store.memos(), events: events() });
@@ -1054,7 +1054,7 @@ export function startApp({ store, sync, blobs, extras }) {
   }
 
   /* ---------- 설정 ---------- */
-  function openSettings() {
+  function openSettings(part) {
     const cfg = store.config();
     memo.flush();
     ui.sheet = null;
@@ -1063,6 +1063,8 @@ export function startApp({ store, sync, blobs, extras }) {
     ui.toast = null;
     renderToast();
     renderLayer();
+    // 패널의 톱니에서 왔으면 그 항목으로 바로 내린다
+    if (typeof part === 'string') requestAnimationFrame(() => $('layer').querySelector(`[data-set="${part}"]`)?.scrollIntoView({ block: 'start' }));
   }
   const result = (text, bad = false) => { if (ui.settings) { ui.settings.result = { text, bad }; renderLayer(); } };
 
@@ -1268,6 +1270,8 @@ export function startApp({ store, sync, blobs, extras }) {
             type: 'button', role: 'switch', 'aria-checked': String(store.quoteOn()), 'data-k': 'set-quote', onclick: () => share({ quote: !store.quoteOn() }),
           }, h('span', {}, '오늘의 한마디'), h('i'))),
           field('좌우 칸', h('div.cap', {}, 'PC 넓은 화면의 왼쪽·오른쪽 패널. 패널 제목 옆 X로 끄고, 여기서 다시 켜요. 제목을 끌면 자리를 옮겨요.'), panels().switches()),
+          h('div.f-row', { 'data-set': 'clock' }, h('label', {}, '시계 모양'), panels().clockSettings()),
+          h('div.f-row', { 'data-set': 'wx' }, h('label', {}, '날씨 지역'), panels().wxSettings(() => renderLayer())),
           !linked && saved && googleField(),
           !linked && !saved && !googleOn() && googleField(),
           clientField(),

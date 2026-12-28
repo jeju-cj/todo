@@ -5,6 +5,7 @@ import { dueOf, onDay } from '../core/filters.js';
 import { eventsOn, eventTitle, isAllDay } from '../core/gcal.js';
 import { memosOn, titleOf } from '../core/memos.js';
 import { h, icon } from './dom.js';
+import { CLOCKS, PLACES, clockStyle, clockSvg, kindOf, miniIcon, placeOf, searchPlaces, startTicking, weatherFor, wxIcon } from './clockwx.js';
 import { DAYS, monthDay } from './format.js';
 
 const KEEP_DAYS = 70; // 습관 기록은 최근 70일만 둔다
@@ -34,7 +35,7 @@ export function streak(days, id, today) {
   return n;
 }
 
-export function createPanels({ store, share, today, render, openItem }) {
+export function createPanels({ store, share, today, render, openItem, openSettings = () => {} }) {
   let editing = null; // { kind: 'ann'|'habit', id }
 
   const shared = () => store.shared() ?? {};
@@ -180,6 +181,72 @@ export function createPanels({ store, share, today, render, openItem }) {
       } }, icon('plus'), '습관'));
   }
 
+  /* ---------- 시계 ---------- */
+  function clockBlock() {
+    startTicking();
+    return h('section.pn.ck-pn', { 'data-pn': 'clock' },
+      grip('시계', null, 'clock'),
+      h('div.ck-box', {}, clockSvg(shared().clockStyle)));
+  }
+
+  /* ---------- 날씨: 아이콘·숫자 위주 ---------- */
+  function wxBlock() {
+    const place = placeOf(shared().wxPlace);
+    const { wx, at, loading } = weatherFor(place, render);
+    const hm = (t) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    let body;
+    if (!wx) {
+      body = h('p.pn-empty', {}, loading ? '날씨를 불러오는 중' : '날씨를 불러오지 못했어요. 잠시 뒤 다시 해 볼게요.');
+    } else {
+      const [kind, word] = kindOf(wx.code);
+      body = [
+        h('div.wx-now', { title: `${word} · ${hm(at)} 기준` },
+          wxIcon(kind),
+          h('b.wx-t', {}, `${wx.t}°`),
+          h('span.wx-hl', {}, h('span', {}, `${wx.hi}°`), h('span', {}, `${wx.lo}°`)),
+          h('span.wx-mx', {},
+            h('span', { title: '오늘 강수 확률' }, miniIcon('umbrella'), `${wx.rain ?? '-'}%`),
+            h('span', { title: `${wx.dir}풍` }, miniIcon('wind'), `${wx.wind}m/s`))),
+        wx.hours.length > 0 && h('div.wx-hours', {}, wx.hours.map((x) => h('div.wx-hr', {},
+          h('span', {}, `${x.h}시`), wxIcon(kindOf(x.code)[0]), h('b', {}, `${x.t}°`),
+          h(`small${x.p >= 50 ? '.wet' : ''}`, {}, x.p != null && x.p >= 20 ? `${x.p}%` : '')))),
+      ];
+    }
+    return h('section.pn.wx-pn', { 'data-pn': 'wx' }, grip('날씨', place.name, 'wx'), body);
+  }
+
+  /* ---------- 설정 화면: 시계 모양, 날씨 지역 ---------- */
+  let found = null; // 지역 검색 결과
+  function clockSettings() {
+    const now = clockStyle(shared().clockStyle);
+    return h('div.ck-pick', {}, CLOCKS.map(([k, label]) => h('button.ck-opt', {
+      type: 'button', 'aria-pressed': String(now === k), 'data-k': `set-ck-${k}`, onclick: () => share({ clockStyle: k }),
+    }, clockSvg(k), h('span', {}, label))));
+  }
+  function wxSettings(rerender) {
+    const now = placeOf(shared().wxPlace);
+    const pick = (p) => { found = null; share({ wxPlace: { name: p.name, lat: p.lat, lon: p.lon } }); };
+    const go = async (input) => {
+      const text = input.value.trim();
+      if (!text) return;
+      found = { text, list: null };
+      rerender();
+      try { found = { text, list: await searchPlaces(text) }; } catch { found = { text, list: [], bad: true }; }
+      rerender();
+    };
+    const presets = PLACES.some((p) => p.name === now.name) ? PLACES : [now, ...PLACES];
+    return [
+      h('div.opts', {}, presets.map((p) => h('button', { type: 'button', 'aria-pressed': String(p.name === now.name), 'data-k': `set-wx-${p.name}`, onclick: () => pick(p) }, p.name))),
+      h('div.wx-find', {},
+        h('input.in', { type: 'text', placeholder: '다른 지역 찾기 (예: 부산, 한림)', 'aria-label': '날씨 지역 찾기', 'data-k': 'set-wx-q', value: found?.text ?? '',
+          onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); go(e.target); } } }),
+        h('button.btn', { type: 'button', 'data-k': 'set-wx-go', onclick: (e) => go(e.currentTarget.previousElementSibling) }, '찾기')),
+      found && (found.list === null ? h('div.cap', {}, '찾는 중')
+        : found.list.length ? h('div.wx-found', {}, found.list.map((p, i) => h('button', { type: 'button', 'data-k': `set-wx-r${i}`, onclick: () => pick(p) }, h('b', {}, p.name), h('small', {}, p.sub))))
+          : h('div.cap', {}, found.bad ? '지역을 찾지 못했어요. 인터넷 연결을 확인해 주세요.' : '맞는 지역이 없어요. 다른 이름으로 찾아 주세요.')),
+    ];
+  }
+
   /* ---------- 하루 타임라인 ---------- */
   const minutes = (hhmm) => { const [a, b] = String(hhmm).split(':').map(Number); return a * 60 + (b || 0); };
   function timelineBlock(date, items, events) {
@@ -270,19 +337,22 @@ export function createPanels({ store, share, today, render, openItem }) {
   }
 
   /* ---------- 끌어서 옮기기: 패널 제목을 잡고 왼쪽·오른쪽 칸 어디로든. 배치는 settings.json의 panelLayout ---------- */
-  const KEYS = ['tl', 'wk', 'ann', 'habit'];
-  const DEFAULT = { left: ['habit'], right: ['ann', 'tl', 'wk'] }; // D-day는 타임라인 위
+  const KEYS = ['clock', 'wx', 'tl', 'wk', 'ann', 'habit'];
+  const DEFAULT = { left: ['habit'], right: ['clock', 'wx', 'ann', 'tl', 'wk'] }; // 시계·날씨 맨 위, D-day는 타임라인 위
   function layout() {
     const saved = shared().panelLayout;
     const clean = (list) => (Array.isArray(list) ? list.filter((k, i) => KEYS.includes(k) && list.indexOf(k) === i) : []);
     let left = clean(saved?.left);
     let right = clean(saved?.right).filter((k) => !left.includes(k));
     if (!saved) { left = [...DEFAULT.left]; right = [...DEFAULT.right]; }
-    for (const k of KEYS) if (!left.includes(k) && !right.includes(k)) (DEFAULT.left.includes(k) ? left : right).push(k);
+    // 새로 생긴 패널: 시계·날씨는 오른쪽 맨 위, 나머지는 기본 쪽 끝
+    const fresh = KEYS.filter((k) => !left.includes(k) && !right.includes(k));
+    right.unshift(...fresh.filter((k) => k === 'clock' || k === 'wx'));
+    for (const k of fresh) if (k !== 'clock' && k !== 'wx') (DEFAULT.left.includes(k) ? left : right).push(k);
     return { left, right };
   }
   let dragging = null;
-  function grip(title, aside) {
+  function grip(title, aside, setKey) {
     return h('h3.pn-grip', {
       draggable: 'true', title: '끌어서 옮기기',
       ondragstart: (e) => {
@@ -295,12 +365,14 @@ export function createPanels({ store, share, today, render, openItem }) {
       },
       ondragend: () => { dragging = null; document.body.classList.remove('pn-dragging'); document.querySelectorAll('.pn-moving').forEach((x) => x.classList.remove('pn-moving')); clearMarks(); },
     }, title, aside && h('span.pn-aside', {}, aside),
+    setKey && h('button.pn-set', { type: 'button', draggable: 'false', 'aria-label': `${title} 설정`, title: '설정', 'data-k': `pn-set-${setKey}`,
+      onmousedown: (e) => e.stopPropagation(), onclick: () => openSettings(setKey) }, icon('gear')),
     // 패널 끄기: 제목 줄 오른쪽 X. 다시 켜기는 설정의 '좌우 칸'
     h('button.pn-off', { type: 'button', draggable: 'false', 'aria-label': `${title} 패널 끄기`, title: '패널 끄기 (설정에서 다시 켤 수 있어요)',
       onmousedown: (e) => e.stopPropagation(),
       onclick: (e) => { const key = e.currentTarget.closest('[data-pn]')?.dataset.pn; if (key) setHidden(key, true); } }, icon('x')));
   }
-  const NAMES = { ann: '기념일·D-day', tl: '하루 타임라인', wk: '이번 주', habit: '습관' };
+  const NAMES = { clock: '시계', wx: '날씨', ann: '기념일·D-day', tl: '하루 타임라인', wk: '이번 주', habit: '습관' };
   const hidden = () => (Array.isArray(shared().panelHidden) ? shared().panelHidden.filter((k) => KEYS.includes(k)) : []);
   function setHidden(key, off) {
     if (editing) stopEditing();
@@ -359,12 +431,14 @@ export function createPanels({ store, share, today, render, openItem }) {
       wk: () => weekBlock(ctx.date, ctx.items, ctx.memos, ctx.events),
       ann: anniversaryBlock,
       habit: habitBlock,
+      clock: clockBlock,
+      wx: wxBlock,
     };
     const off = hidden();
     return zone(side, layout()[side].filter((k) => !off.includes(k)).map((k) => make[k]()));
   }
 
-  return { renderZone, switches, isEditing: () => !!editing };
+  return { renderZone, switches, clockSettings, wxSettings, isEditing: () => !!editing };
 }
 
 function focusSoon(key) {
