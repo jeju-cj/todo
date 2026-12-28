@@ -838,9 +838,17 @@ export function startApp({ store, sync, blobs, extras }) {
       fold('att', '첨부', liveAttachments(item).length ? `${liveAttachments(item).length}개` : '없음', () => h('div.f-row', {}, attach.area({ list: liveAttachments(item), pc: true, messages: ui.detailMessages, onAdd: (list) => detailAdd(item.id, list), onRemove: discard, onDiscard: discard }))),
       h('button.del', { type: 'button', 'data-k': 'p-del', onclick: () => remove(item.id) }, '할 일 삭제'));
   }
-  // 상세 창에서 자주 안 쓰는 항목은 한 줄로 접어 두고, 누르면 펼친다(창을 닫으면 다시 접힘)
+  // 상세 창에서 자주 안 쓰는 항목은 한 줄로 접어 두고, 누르면 펼친다. 다시 누르면 접히고, 창을 닫아도 접힌다
   function fold(key, label, summary, body) {
-    if (ui.detailOpen?.has(key)) return body();
+    if (ui.detailOpen?.has(key)) {
+      // 펼친 항목은 이름 줄을 다시 누르면 접힌다
+      const el = body();
+      const close = h('button.fold-x', { type: 'button', 'data-k': `fold-${key}`, 'aria-expanded': 'true',
+        onclick: () => { ui.detailOpen.delete(key); render(); } }, h('span', {}, label), icon('next'));
+      const name = el.querySelector(':scope > label');
+      if (name) name.replaceWith(close); else el.prepend(close);
+      return el;
+    }
     return h('button.fold', { type: 'button', 'data-k': `fold-${key}`, 'aria-expanded': 'false',
       onclick: () => { (ui.detailOpen ??= new Set()).add(key); render(); } },
     h('span', {}, label), h('b', {}, summary), icon('next'));

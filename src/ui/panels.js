@@ -52,15 +52,21 @@ export function createPanels({ store, share, today, render, openItem }) {
     const typed = draft;
     draft = null;
     if (kind === 'ann') {
-      const list = anns().map((a) => (a.id === id && typed != null ? { ...a, title: typed.trim() } : a));
+      const list = anns().map((a) => (a.id === id && typed?.trim() ? { ...a, title: typed.trim() } : a));
       share({ anniversaries: list.filter((a) => a.id !== id || a.title?.trim()) });
     } else {
-      const list = habits().map((x) => (x.id === id && typed != null ? { ...x, title: typed.trim() } : x));
+      const list = habits().map((x) => (x.id === id && typed?.trim() ? { ...x, title: typed.trim() } : x));
       share({ habits: list.filter((x) => x.id !== id || x.title?.trim()) });
     }
   }
+  // 바로 다시 그리면 누른 단추가 바뀌어 그 클릭(다른 습관 이름, 도장 칸 등)이 사라진다.
+  // 그래서 손을 뗀 뒤 클릭이 처리된 다음에 끝낸다. 그 사이 다른 줄을 고치기 시작했으면 그대로 둔다.
   addEventListener('pointerdown', (e) => {
-    if (editing && !(e.target instanceof Element && e.target.closest(`[data-edit="${editing.id}"]`))) stopEditing();
+    if (!editing || (e.target instanceof Element && e.target.closest(`[data-edit="${editing.id}"]`))) return;
+    const id = editing.id;
+    const later = () => setTimeout(() => { if (editing?.id === id) stopEditing(); });
+    addEventListener('pointerup', later, { once: true, capture: true });
+    setTimeout(() => { removeEventListener('pointerup', later, true); if (editing?.id === id) stopEditing(); }, 1500);
   }, true);
   const enterStops = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); stopEditing(); } if (e.key === 'Escape') stopEditing(); };
 
@@ -100,41 +106,75 @@ export function createPanels({ store, share, today, render, openItem }) {
       } }, icon('plus'), '기념일'));
   }
 
-  /* ---------- 습관 ---------- */
-  function toggleHabit(id) {
+  /* ---------- 습관: 이번 주 도장 칸 (월~일) ---------- */
+  // 오늘과 이번 주 지난 날 칸을 누르면 도장이 찍히고, 다시 누르면 지워진다. 이름을 누르면 고치거나 지운다.
+  function toggleHabit(id, day = today()) {
+    if (day > today()) return;
     const days = { ...habitDays() };
-    const list = days[today()] ?? [];
-    days[today()] = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    if (!days[today()].length) delete days[today()];
+    const list = days[day] ?? [];
+    days[day] = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    if (!days[day].length) delete days[day];
     const cut = addDays(today(), -KEEP_DAYS);
     for (const d of Object.keys(days)) if (d < cut) delete days[d];
     share({ habitDays: days });
   }
-  function habitRow(x) {
+  const thisWeek = () => {
+    const monday = addDays(today(), -((weekday(today()) + 6) % 7));
+    return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  };
+  function startHabitEdit(id) {
+    if (editing && editing.id !== id) stopEditing();
+    editing = { kind: 'habit', id };
+    draft = null;
+    render();
+    focusSoon(`hb-t-${id}`);
+  }
+  function deleteHabit(id) {
+    editing = null;
+    draft = null;
+    const days = {};
+    for (const [d, list] of Object.entries(habitDays())) {
+      const rest = (list ?? []).filter((x) => x !== id);
+      if (rest.length) days[d] = rest;
+    }
+    share({ habits: habits().filter((y) => y.id !== id), habitDays: days });
+  }
+  function habitRow(x, week) {
     const days = habitDays();
-    const done = (days[today()] ?? []).includes(x.id);
-    const week = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6));
     if (editing?.kind === 'habit' && editing.id === x.id) {
-      return h('div.pn-edit.pn-line', { 'data-edit': x.id },
+      return h('div.pn-edit.pn-line.hb-edit', { 'data-edit': x.id },
         h('input.pn-in', { type: 'text', value: x.title ?? '', placeholder: '습관 (예: 30분 걷기)', 'data-k': `hb-t-${x.id}`, 'aria-label': '습관 이름',
-          oninput: (e) => { draft = e.target.value; }, onchange: (e) => { if (editing?.id !== x.id) return; draft = null; share({ habits: habits().map((y) => (y.id === x.id ? { ...y, title: e.target.value.trim() } : y)) }); }, onkeydown: enterStops }),
-        h('button.pn-x', { type: 'button', 'aria-label': '습관 삭제', 'data-k': `hb-x-${x.id}`, onclick: () => { editing = null; share({ habits: habits().filter((y) => y.id !== x.id) }); } }, icon('trash')));
+          oninput: (e) => { draft = e.target.value; }, onkeydown: enterStops }),
+        h('button.pn-x', { type: 'button', 'aria-label': '습관 삭제', 'data-k': `hb-x-${x.id}`, onclick: () => deleteHabit(x.id) }, icon('trash')));
     }
     const n = streak(days, x.id, today());
-    return h('div.pn-habit', {},
-      h(`button.pn-ck${done ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(done), 'aria-label': `${x.title} 오늘 했어요`, 'data-k': `hb-ck-${x.id}`, onclick: () => toggleHabit(x.id) }, icon('check')),
-      h('button.pn-hname', { type: 'button', 'data-k': `hb-${x.id}`, onclick: () => { editing = { kind: 'habit', id: x.id }; render(); focusSoon(`hb-t-${x.id}`); } },
-        h('span.pn-name', {}, x.title || '이름 없음'),
-        h('span.pn-week', { 'aria-hidden': 'true' }, week.map((d) => h(`i${(days[d] ?? []).includes(x.id) ? '.on' : ''}`))),
-        n > 1 && h('small', {}, `${n}일째`)));
+    return h('div.hb-row', {},
+      h('button.hb-name', { type: 'button', 'data-k': `hb-${x.id}`, title: n > 1 ? `${n}일째 이어가는 중 · 누르면 고치기` : '누르면 고치기',
+        onclick: () => startHabitEdit(x.id), oncontextmenu: (e) => { e.preventDefault(); startHabitEdit(x.id); } }, x.title || '이름 없음'),
+      week.map((d) => {
+        const on = (days[d] ?? []).includes(x.id);
+        const future = d > today();
+        return h(`button.hb-st${on ? '.on' : ''}${d === today() ? '.today' : ''}`, {
+          type: 'button', disabled: future, 'aria-pressed': String(on), 'data-k': `hb-st-${x.id}-${d}`,
+          'aria-label': `${x.title} ${DAYS[weekday(d)]}요일 ${on ? '도장 지우기' : '도장 찍기'}`,
+          onclick: () => toggleHabit(x.id, d),
+        }, on && icon('check'));
+      }));
   }
   function habitBlock() {
-    return h('section.pn', { 'data-pn': 'habit' },
-      grip('습관'),
-      habits().map(habitRow),
+    const list = habits();
+    const week = thisWeek();
+    const todayDone = list.filter((x) => (habitDays()[today()] ?? []).includes(x.id)).length;
+    return h('section.pn.hb', { 'data-pn': 'habit' },
+      grip('습관', list.length > 0 && `오늘 ${todayDone}/${list.length}`),
+      list.length > 0 && h('div.hb-row.hb-head', { 'aria-hidden': 'true' }, h('span'),
+        week.map((d) => h(`span${d === today() ? '.today' : ''}`, {}, DAYS[weekday(d)]))),
+      list.map((x) => habitRow(x, week)),
       h('button.pn-add', { type: 'button', 'data-k': 'hb-add', onclick: () => {
+        if (editing) stopEditing();
         const id = newId('h');
         editing = { kind: 'habit', id };
+        draft = null;
         share({ habits: [...habits(), { id, title: '' }] });
         focusSoon(`hb-t-${id}`);
       } }, icon('plus'), '습관'));
@@ -242,7 +282,7 @@ export function createPanels({ store, share, today, render, openItem }) {
     return { left, right };
   }
   let dragging = null;
-  function grip(title) {
+  function grip(title, aside) {
     return h('h3.pn-grip', {
       draggable: 'true', title: '끌어서 옮기기',
       ondragstart: (e) => {
@@ -254,7 +294,7 @@ export function createPanels({ store, share, today, render, openItem }) {
         requestAnimationFrame(() => { sec.classList.add('pn-moving'); document.body.classList.add('pn-dragging'); });
       },
       ondragend: () => { dragging = null; document.body.classList.remove('pn-dragging'); document.querySelectorAll('.pn-moving').forEach((x) => x.classList.remove('pn-moving')); clearMarks(); },
-    }, title);
+    }, title, aside && h('span.pn-aside', {}, aside));
   }
   const clearMarks = () => document.querySelectorAll('.pn-drop').forEach((x) => x.remove());
   function dropIndex(zone, y) {
