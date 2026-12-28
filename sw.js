@@ -12,7 +12,7 @@ const SHELL = [
   './src/storage/blobs.js', './src/sync/extras.js',
   './src/sync/google-auth.js', './src/sync/drive.js', './src/sync/remote.js', './src/sync/connect.js', './src/ui/google-link.js', './src/core/quotes.js', './src/core/history.js', './src/ui/print.js',
   './src/core/expand.js', './src/core/reopen.js', './src/ui/weekbox.js',
-  './src/ui/back.js', './src/ui/motion.js',
+  './src/ui/back.js', './src/ui/motion.js', './src/ui/panels.js',
   './fonts/myeongjo.woff2',
   './src/theme-boot.js', './src/core/splash.js', './src/ui/splash.js', './src/ui/themepicker.js',
 ];

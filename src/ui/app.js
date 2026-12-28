@@ -24,6 +24,7 @@ import { createMemoUi } from './memo.js';
 import * as motion from './motion.js';
 import { createThemePicker } from './themepicker.js';
 import { createWeekBox } from './weekbox.js';
+import { createPanels } from './panels.js';
 import { fillPrint, printNow } from './print.js';
 
 const TABS = [['today', '오늘'], ['work', '업무'], ['life', '생활'], ['note', '메모']];
@@ -704,6 +705,20 @@ export function startApp({ store, sync, blobs, extras }) {
     return { title: dayTitle(date), counts, rows };
   }
 
+  // 넓은 PC 화면의 좌우 칸(design: 왼쪽 기념일·습관, 오른쪽 타임라인·이번 주)
+  let panelsApi = null;
+  const panels = () => (panelsApi ??= createPanels({
+    store, share: (patch) => share(patch), today: () => today, render,
+    openItem: (id) => { flushDetail(); ui.selected = id; ui.detailMessages = []; ui.detailSavedAt = 0; ui.detailOpen = new Set(); render(); },
+  }));
+  function railPanel(items) {
+    const el = $('rail');
+    if (!el) return;
+    if (!wide.matches || ui.view === '메모') return replace(el);
+    const date = ui.view === '오늘' ? ui.day : today;
+    replace(el, panels().timelineBlock(date, items, events()), panels().weekBlock(date, items, store.memos(), events()));
+  }
+
   function sideMenu(items) {
     const open = alive(items).filter((t) => !t.done);
     const { counts } = todayView(items, today);
@@ -720,6 +735,8 @@ export function startApp({ store, sync, blobs, extras }) {
       button('note', '메모', aliveMemos(store.memos()).length, '메모'),
       clients.length > 0 && h('h3', {}, '거래처'),
       clients.map((c) => button(null, c, open.filter((t) => t.area === 'work' && t.client === c).length, '업무', c)),
+      wide.matches && panels().anniversaryBlock(),
+      wide.matches && panels().habitBlock(),
       h('button.end', { type: 'button', 'data-k': 's-set', onclick: openSettings }, icon('gear'), h('span', {}, '설정')),
     ];
   }
@@ -805,6 +822,12 @@ export function startApp({ store, sync, blobs, extras }) {
             type: 'date', 'data-k': 'd-due', value: due, 'aria-label': '날짜 직접 선택',
             onclick: (e) => { try { e.target.showPicker?.(); } catch { /* 지원하지 않는 브라우저 */ } },
             onchange: (e) => scheduleSelected(e.target.value ? { due: e.target.value } : { due: '', repeat: 'none' }),
+          })),
+        due && h(`span.pick${item.time ? '.on' : ''}`, {}, item.time || '시간',
+          h('input', {
+            type: 'time', 'data-k': 'd-time', value: item.time || '', 'aria-label': '시간 (타임라인에 놓여요)',
+            onclick: (e) => { try { e.target.showPicker?.(); } catch { /* 지원하지 않는 브라우저 */ } },
+            onchange: (e) => patchSelected({ time: e.target.value || undefined }),
           })))),
       fold('repeat', '반복', repeatText(item) || '없음', () => field('반복',
         h('div.opts', {}, REPEAT_CHIPS.map(([v, label]) => toggleButton(`dr-${v}`, label, repeat === v, () => scheduleSelected({ repeat: v })))),
@@ -844,6 +867,7 @@ export function startApp({ store, sync, blobs, extras }) {
     replace($('main'), screen(items, state));
     replace($('side'), desktop.matches ? sideMenu(items) : []);
     if (desktop.matches) detailPanel(items); else replace($('detail'));
+    railPanel(items);
     memo.renderEditor();
     replace($('nav'), TABS.map(([name, label]) => h('button', {
       type: 'button', 'data-k': `n-${label}`, 'aria-current': ui.view === label ? 'page' : undefined, onclick: () => go(label, null, true),
