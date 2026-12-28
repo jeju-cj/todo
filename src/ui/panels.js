@@ -153,7 +153,12 @@ export function createPanels({ store, share, today, render, openItem }) {
     const { real } = onDay(items, date, today());
     const tasks = real.filter((t) => !t.deleted && dueOf(t) === date && /^\d{2}:\d{2}$/.test(t.time ?? ''))
       .map((t) => ({ kind: t.area === 'life' ? 'life' : 'work', s: minutes(t.time), e: minutes(t.time) + 30, title: String(t.title ?? ''), id: t.id, done: t.done }));
-    const untimed = real.filter((t) => !t.done && dueOf(t) === date && !/^\d{2}:\d{2}$/.test(t.time ?? '')).length;
+    // 시간 없는 일(종일 일정·시간 안 정한 할 일)은 '이번 주'처럼 점 + 제목 줄로
+    const loose = [
+      ...allDay.map((e) => ({ mark: 'g', text: eventTitle(e) })),
+      ...real.filter((t) => !t.done && dueOf(t) === date && !/^\d{2}:\d{2}$/.test(t.time ?? ''))
+        .map((t) => ({ mark: t.area === 'life' ? 'f' : 'w', text: String(t.title ?? ''), id: t.id })),
+    ];
     const blocks = [...timed, ...tasks].sort((a, b) => a.s - b.s);
     const from = Math.min(8, ...blocks.map((b) => Math.floor(b.s / 60)));
     const to = Math.max(20, ...blocks.map((b) => Math.ceil(b.e / 60)));
@@ -194,10 +199,11 @@ export function createPanels({ store, share, today, render, openItem }) {
     }
     return h('section.pn.rail-tl', { 'data-pn': 'tl' },
       grip(date === today() ? '오늘 타임라인' : `${monthDay(date)} 타임라인`),
-      (allDay.length > 0 || untimed > 0) && h('div.tl-top', {},
-        allDay.map((e) => h('span.tl-all', {}, eventTitle(e))),
-        untimed > 0 && h('span.tl-free', {}, `시간 안 정한 할 일 ${untimed}건`)),
-      blocks.length ? grid : h('p.pn-empty', {}, '시간이 정해진 일정이 없어요. 할 일을 눌러 시간을 넣으면 여기에 놓여요.'));
+      blocks.length > 0 && grid,
+      loose.length > 0 && h('div.wk-rows.tl-list', {}, loose.map((r) => (r.id
+        ? h('button.wk-r', { type: 'button', 'data-k': `tl-r-${r.id}`, onclick: () => openItem(r.id) }, h(`i.${r.mark}`), h('span', {}, r.text))
+        : h('div.wk-r', {}, h(`i.${r.mark}`), h('span', {}, r.text))))),
+      !blocks.length && !loose.length && h('p.pn-empty', {}, date === today() ? '오늘은 일정이 없어요.' : '이날은 일정이 없어요.'));
   }
 
   /* ---------- 이번 주 ---------- */
