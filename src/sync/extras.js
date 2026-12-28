@@ -1,4 +1,4 @@
-// todos.json 밖의 것: memos.json, settings.json, gcal.json(읽기만), 첨부 파일.
+// todos.json 밖의 것: memos.json, settings.json, gcal.json·english.json(읽기만), 첨부 파일.
 import { isFilePath, liveAttachments } from '../core/attach.js';
 import { companion } from '../core/companion.js';
 import { expiredTrash, keptPhotoIds, mergeMemos, purgeMemos, wipeMemo } from '../core/memos.js';
@@ -146,6 +146,20 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
     }
   }
 
+  // 오늘의 영어는 피클이 올린 english.json을 읽기만 한다. 읽지 못해도 동기화는 계속한다.
+  async function english(cfg) {
+    try {
+      const b = store.box('english', cfg.path);
+      const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, path: companion(cfg.path, 'english'), etag: b.doc ? b.etag : null, list: 'days' });
+      if (res.type === 'ok') store.saveBox('english', { doc: res.doc, etag: res.etag, state: 'ok' }, cfg.path);
+      else if (res.type === 'missing') store.saveBox('english', { doc: null, etag: null, state: 'none' }, cfg.path);
+      else store.saveBox('english', { ...b, state: 'ok' }, cfg.path);
+    } catch (error) {
+      store.saveBox('english', { ...store.box('english', cfg.path), state: 'error' }, cfg.path);
+      if (error.kind !== 'error') throw error;
+    }
+  }
+
   // 지운 첨부와 지운 항목의 첨부 파일을 저장소에서도 지운다.
   async function removals(cfg) {
     // 충돌 사본·휴지통처럼 다른 메모의 본문이 아직 가리키는 사진은 지우지 않는다.
@@ -173,6 +187,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       await memos(cfg);
       await settings(cfg);
       if (cfg.provider !== 'google') await gcal(cfg); // 구글 일정 파일은 GitHub 저장소에만 있다
+      if (cfg.provider !== 'google') await english(cfg);
       await removals(cfg);
     },
     isUploading: (id) => uploading.has(id),

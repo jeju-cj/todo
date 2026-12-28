@@ -868,3 +868,14 @@ svg.ck{display:block;width:100%;height:100%}
 /* 목록 패널 이름(습관·기념일·타임라인·이번 주)은 작고 흐리게 */
 #app .pn-zone .pn-grip:not(.bare){font-size:11px;font-weight:500;color:var(--ink3);opacity:.8;letter-spacing:0}
 #app .pn-zone .pn:hover .pn-grip:not(.bare){opacity:1}
+
+/* 오늘의 영어 */
+.en{display:flex;flex-direction:column;gap:3px;padding:2px 12px 4px}
+#rail .en{padding-left:0}
+.en-old{font-size:11px;color:var(--ink3)}
+.en-ph{font-size:17px;font-weight:600;line-height:1.3;color:var(--ink);letter-spacing:-.2px}
+.en-pr{font-size:12px;color:var(--ink3)}
+.en-me{font-size:13.5px;color:var(--ink2);line-height:1.4;margin-top:2px}
+.en-ex{font-size:13px;color:var(--ink);line-height:1.45;margin-top:6px;padding-left:8px;border-left:2px solid var(--line);font-style:italic}
+.en-ko{font-size:12px;color:var(--ink3);line-height:1.4;padding-left:10px}
+.en-tip{font-size:12px;color:var(--ink3);line-height:1.4;margin-top:4px}
