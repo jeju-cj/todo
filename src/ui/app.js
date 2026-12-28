@@ -733,10 +733,11 @@ export function startApp({ store, sync, blobs, extras }) {
     return [
       button('today', '오늘', counts.late + counts.open, '오늘'),
       button('work', '업무', open.filter((t) => t.area !== 'life').length, '업무'),
+      // 거래처는 '업무'를 누르면 그 아래 하위 메뉴로 펼친다
+      ui.view === '업무' && clients.length > 0 && h('div.subm', {},
+        clients.map((c) => button(null, c, open.filter((t) => t.area === 'work' && t.client === c).length, '업무', c))),
       button('life', '생활', open.filter((t) => t.area === 'life').length, '생활'),
       button('note', '메모', aliveMemos(store.memos()).length, '메모'),
-      clients.length > 0 && h('h3', {}, '거래처'),
-      clients.map((c) => button(null, c, open.filter((t) => t.area === 'work' && t.client === c).length, '업무', c)),
       wide.matches && ui.view !== '메모' && panels().renderZone('left', panelCtx(items)),
       h('button.end', { type: 'button', 'data-k': 's-set', onclick: openSettings }, icon('gear'), h('span', {}, '설정')),
     ];

@@ -234,6 +234,8 @@ div.in{display:flex;align-items:center;white-space:pre-wrap}
   #side button .n{margin-left:auto;font-size:13px;color:var(--ink3)}
   #side button[aria-current="page"]{background:var(--bg2);color:var(--ink);font-weight:700}
   #side h3{margin:18px 12px 4px}
+  #side .subm{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px}
+  #side .subm button{padding-left:42px;min-height:36px;font-size:14px}
   #side .end{margin-top:auto}
   #main{grid-area:1/2;padding:14px 26px 110px;overflow-y:auto}
   #fab{grid-area:1/2;align-self:end;justify-self:end;margin:0 24px 24px 0;z-index:1}
