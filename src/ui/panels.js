@@ -190,6 +190,7 @@ export function createPanels({ store, share, today, render, openItem, openSettin
   }
 
   /* ---------- 날씨: 아이콘·숫자 위주 ---------- */
+  let wxOpen = (() => { try { return !!localStorage.getItem('jejucj.todo.wxopen'); } catch { return false; } })();
   function wxBlock() {
     const place = placeOf(shared().wxPlace);
     const { wx, at, loading } = weatherFor(place, render);
@@ -210,10 +211,15 @@ export function createPanels({ store, share, today, render, openItem, openSettin
         wx.hours.length > 0 && h('div.wx-hours', {}, wx.hours.map((x) => h('div.wx-hr', {},
           h('span', {}, `${x.h}시`), wxIcon(kindOf(x.code)[0]), h('b', {}, `${x.t}°`),
           h(`small${x.p >= 50 ? '.wet' : ''}`, {}, x.p != null && x.p >= 20 ? `${x.p}%` : '')))),
-        wx.days?.length > 0 && h('div.wx-days', {}, wx.days.map((x) => h('div.wx-day', {},
-          h('span.wx-dn', {}, DAYS[weekday(x.date)]), wxIcon(kindOf(x.code)[0]),
+        // 주간 예보: 평소엔 내일 한 줄, 누르면 6일 모두(다시 누르면 접힘). 펼침 여부는 이 기기에만 둔다
+        wx.days?.length > 0 && h('button.wx-days', {
+          type: 'button', 'data-k': 'wx-days', 'aria-expanded': String(wxOpen), title: wxOpen ? '접기' : '주간 예보 펼치기',
+          onclick: () => { wxOpen = !wxOpen; try { localStorage.setItem('jejucj.todo.wxopen', wxOpen ? '1' : ''); } catch { /* 저장 못 해도 화면은 바뀐다 */ } render(); },
+        }, (wxOpen ? wx.days : wx.days.slice(0, 1)).map((x, i) => h('div.wx-day', {},
+          h('span.wx-dn', {}, i === 0 ? '내일' : DAYS[weekday(x.date)]), wxIcon(kindOf(x.code)[0]),
           h(`small${x.p >= 50 ? '.wet' : ''}`, {}, x.p != null && x.p >= 20 ? `${x.p}%` : ''),
-          h('span.wx-lh', {}, h('span', {}, `${x.lo}°`), h('b', {}, `${x.hi}°`))))),
+          h('span.wx-lh', {}, h('span', {}, `${x.lo}°`), h('b', {}, `${x.hi}°`)),
+          i === 0 ? icon('next') : h('i')))),
       ];
     }
     return h('section.pn.wx-pn', { 'data-pn': 'wx' }, grip('날씨', place.name, 'wx'), body);
