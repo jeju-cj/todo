@@ -493,14 +493,21 @@ textarea.in.tall{height:160px}
 
 /* 출력 */
 #print{display:none}
-@page{size:A4 portrait;margin:14mm}
+/* 여백 0: 브라우저가 머리글·바닥글(주소, 날짜)을 찍을 자리를 없앤다. 여백은 .pr의 안쪽 여백으로 준다 */
+@page{size:A4 portrait;margin:0}
 @media print{
   :root{color-scheme:light}
   html,body{background:#fff}
   body.has-sheet{background:#fff;color:#000;height:auto;overflow:visible}
   body.has-sheet>:not(#print){display:none!important}
   body.has-sheet #print{display:block}
-  .pr{min-height:266mm;display:flex;flex-direction:column;color:#000;background:#fff;line-height:1.35;font-size:11pt}
+  .pr{box-sizing:border-box;min-height:296mm;padding:14mm;display:flex;flex-direction:column;color:#000;background:#fff;line-height:1.35;font-size:11pt}
+  .pr-week .pr-day{font-size:8.5pt;font-weight:700;margin:2.2mm 0 .4mm}
+  .pr-week .pr-day:first-of-type{margin-top:1mm}
+  .pr-wk{display:flex;gap:2mm;padding:.8mm 0;border-bottom:1px solid #ddd;font-size:9.5pt;break-inside:avoid}
+  .pr-wk em{font-style:normal;width:11mm;flex:none;font-size:8pt;color:#444;padding-top:.3mm}
+  .pr-wk span{min-width:0}
+  .pr .pr-wk small{display:inline;margin-left:1.5mm}
   .pr header{display:flex;align-items:flex-end;gap:5mm;border-bottom:2px solid #000;padding-bottom:3mm}
   .pr-num{font-size:54pt;font-weight:200;line-height:1}
   .pr h1{font-size:17pt}
