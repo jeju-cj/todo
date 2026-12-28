@@ -432,6 +432,7 @@ export function startApp({ store, sync, blobs, extras }) {
       ui.selected = item.id;
       ui.detailMessages = [];
       ui.detailSavedAt = 0;
+      ui.detailOpen = new Set();
       render();
     };
     const state = `${item.done ? '.done' : ''}${plan ? '.plan' : ''}${desktop.matches && ui.selected === item.id ? '.sel' : ''}`;
@@ -787,15 +788,15 @@ export function startApp({ store, sync, blobs, extras }) {
     replace(element,
       h('div.dh', {},
         text('title', 'input.dt-title', { type: 'text', label: '제목', placeholder: '무엇을 할까요' }),
-        h('button.tbtn', { type: 'button', 'data-k': 'd-close', onclick: () => { flushDetail(); ui.selected = null; render(); } }, '닫기')),
+        h('button.ib.dx', { type: 'button', 'data-k': 'd-close', 'aria-label': '닫기', onclick: () => { flushDetail(); ui.selected = null; render(); } }, icon('x'))),
       h('div.dsub', {}, dd && h(`span.dd${n < 0 ? '.late' : n === 0 ? '.now' : n <= 3 ? '.near' : ''}`, {}, dd),
         item.done && h('span', {}, '완료'), h('span.saved', {}, ui.detailSavedAt ? `자동 저장됨 ${clock(ui.detailSavedAt)}` : '누르면 바로 고칠 수 있어요')),
       sourceMemo(item.memoId),
-      field('구분', h('div.opts', {}, [['work', '업무'], ['life', '생활']].map(([v, label]) =>
-        toggleButton(`da-${v}`, label, (item.area === 'life' ? 'life' : 'work') === v, () => patchSelected({ area: v }))))),
-      item.area !== 'life' && field('거래처',
+      fold('area', '구분', item.area === 'life' ? '생활' : '업무', () => field('구분', h('div.opts', {}, [['work', '업무'], ['life', '생활']].map(([v, label]) =>
+        toggleButton(`da-${v}`, label, (item.area === 'life' ? 'life' : 'work') === v, () => patchSelected({ area: v })))))),
+      item.area !== 'life' && fold('client', '거래처', String(item.client || '') || '없음', () => field('거래처',
         text('client', 'input.in', { type: 'text', label: '거래처', placeholder: '비워도 됩니다', list: 'd-clients' }),
-        h('datalist', { id: 'd-clients' }, clients.map((c) => h('option', { value: c })))),
+        h('datalist', { id: 'd-clients' }, clients.map((c) => h('option', { value: c }))))),
       field('마감', h('div.opts', {},
         toggleButton('dq-none', '없음', !due, () => scheduleSelected({ due: '', repeat: 'none' })),
         quick.map(([label, v]) => toggleButton(`dq-${label}`, label, due === v, () => scheduleSelected({ due: v }))),
@@ -805,12 +806,19 @@ export function startApp({ store, sync, blobs, extras }) {
             onclick: (e) => { try { e.target.showPicker?.(); } catch { /* 지원하지 않는 브라우저 */ } },
             onchange: (e) => scheduleSelected(e.target.value ? { due: e.target.value } : { due: '', repeat: 'none' }),
           })))),
-      field('반복',
+      fold('repeat', '반복', repeatText(item) || '없음', () => field('반복',
         h('div.opts', {}, REPEAT_CHIPS.map(([v, label]) => toggleButton(`dr-${v}`, label, repeat === v, () => scheduleSelected({ repeat: v })))),
-        repeat === 'weekly' && h('div.days', {}, [...DAYS].map((d, w) => toggleButton(`dw-${w}`, d, days.includes(w), toggleDay(w))))),
+        repeat === 'weekly' && h('div.days', {}, [...DAYS].map((d, w) => toggleButton(`dw-${w}`, d, days.includes(w), toggleDay(w)))))),
       field('메모', text('note', 'textarea.in', { label: '메모', placeholder: '메모를 적으세요' })),
-      h('div.f-row', {}, attach.area({ list: liveAttachments(item), pc: true, messages: ui.detailMessages, onAdd: (list) => detailAdd(item.id, list), onRemove: discard, onDiscard: discard })),
+      fold('att', '첨부', liveAttachments(item).length ? `${liveAttachments(item).length}개` : '없음', () => h('div.f-row', {}, attach.area({ list: liveAttachments(item), pc: true, messages: ui.detailMessages, onAdd: (list) => detailAdd(item.id, list), onRemove: discard, onDiscard: discard }))),
       h('button.del', { type: 'button', 'data-k': 'p-del', onclick: () => remove(item.id) }, '할 일 삭제'));
+  }
+  // 상세 창에서 자주 안 쓰는 항목은 한 줄로 접어 두고, 누르면 펼친다(창을 닫으면 다시 접힘)
+  function fold(key, label, summary, body) {
+    if (ui.detailOpen?.has(key)) return body();
+    return h('button.fold', { type: 'button', 'data-k': `fold-${key}`, 'aria-expanded': 'false',
+      onclick: () => { (ui.detailOpen ??= new Set()).add(key); render(); } },
+    h('span', {}, label), h('b', {}, summary), icon('next'));
   }
 
   function renderMain() {

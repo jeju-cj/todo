@@ -253,6 +253,13 @@ div.in{display:flex;align-items:center;white-space:pre-wrap}
   .dsub .saved{margin-left:auto;color:var(--ink3);font-size:12px}
   #detail .f-row{padding-left:22px;padding-right:22px}
   #detail .in:hover{border-color:var(--ring)}
+  .dh .dx{margin-right:-10px;color:var(--ink)}
+  .dh .dx svg.i{width:20px;height:20px}
+  .fold{display:flex;align-items:center;gap:10px;width:calc(100% - 52px);margin:0 26px;padding:0 22px;min-height:46px;border-bottom:1px solid var(--line);font-size:14px;text-align:left;color:var(--ink2)}
+  .fold span{width:52px;flex:none;font-size:13px}
+  .fold b{flex:1;min-width:0;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fold svg.i{width:16px;height:16px;color:var(--ink3);transform:rotate(90deg)}
+  .fold:hover{background:var(--bg2)}
   .shade{align-items:center}
   .sheet{width:480px;height:auto;max-height:calc(100% - 54px);border-radius:20px}
   .body{padding-bottom:16px}
