@@ -865,3 +865,6 @@ svg.ck{display:block;width:100%;height:100%}
 #app .pn-zone .pn-grip.bare::before{content:"⠿";font-size:12px;color:var(--ink3);opacity:0;transition:opacity .12s}
 #app .pn-zone .pn:hover .pn-grip.bare::before{opacity:1}
 #app .pn-zone .pn-grip.bare .pn-aside{margin-left:auto;font-size:12px}
+/* 목록 패널 이름(습관·기념일·타임라인·이번 주)은 작고 흐리게 */
+#app .pn-zone .pn-grip:not(.bare){font-size:11px;font-weight:500;color:var(--ink3);opacity:.8;letter-spacing:0}
+#app .pn-zone .pn:hover .pn-grip:not(.bare){opacity:1}
