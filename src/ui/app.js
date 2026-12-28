@@ -19,7 +19,7 @@ import { createBackStack } from './back.js';
 import { h, icon, replace } from './dom.js';
 import { createFiles, prepare } from './files.js';
 import { googleOn, signIn } from './google-link.js';
-import { clock, dayName, DAYS, dueLabel, longDate, monthDay, repeatText, stampText } from './format.js';
+import { clock, dayName, DAYS, dday, dueLabel, longDate, monthDay, repeatText, stampText } from './format.js';
 import { createMemoUi } from './memo.js';
 import * as motion from './motion.js';
 import { createThemePicker } from './themepicker.js';
@@ -250,6 +250,7 @@ export function startApp({ store, sync, blobs, extras }) {
     if ('repeat' in patch && f.repeat !== 'none' && !f.due) f.due = today;
     if (('due' in patch || 'repeat' in patch) && !f.daysTouched && isValidDate(f.due)) f.weekdays = [weekday(f.due)];
     renderLayer();
+    autoSave(f);
   }
   // 창 안의 첨부 추가·삭제는 저장을 눌러야 반영한다.
   async function sheetAdd(list) {
@@ -264,6 +265,7 @@ export function startApp({ store, sync, blobs, extras }) {
     f.messages = messages;
     f.touched = f.touched || ready.length > 0;
     renderLayer();
+    autoSave(f);
   }
   function sheetRemove(att) {
     const f = ui.sheet;
@@ -274,6 +276,7 @@ export function startApp({ store, sync, blobs, extras }) {
     f.touched = true;
     f.messages = [];
     renderLayer();
+    autoSave(f);
     return entry;
   }
   function sheetDiscard(att) {
@@ -327,27 +330,64 @@ export function startApp({ store, sync, blobs, extras }) {
         toast(`저장했습니다: ${item.title}`);
         return closeThenDraw();
       }
-      if (!await storePending(f)) return;
-      const item = store.get(f.id);
-      if (!item || item.deleted) { ui.sheet = null; toast('이미 삭제된 항목입니다'); return render(); }
-      const was = f.original;
-      const patch = {};
-      for (const key of ['area', 'title', 'client', 'note']) if (f[key] !== was[key]) patch[key] = f[key];
-      const daysChanged = f.repeat === 'weekly' && JSON.stringify(f.weekdays) !== JSON.stringify(was.weekdays);
-      if (f.due !== was.due || f.repeat !== was.repeat || daysChanged) {
-        Object.assign(patch, { due: value.due, repeat: f.repeat });
-        if (f.repeat === 'weekly') patch.weekdays = f.weekdays;
-      }
-      const gone = new Set(f.removed.map((r) => r.att.id));
-      if (added.length || gone.size) {
-        patch.attachments = [...(item.attachments ?? []).map((a) => (gone.has(a.id) ? { ...a, deleted: true, at: Date.now() } : a)), ...added];
-      }
-      if (Object.keys(patch).length) save(editItem(item, patch));
+      clearTimeout(autoTimer);
+      if (!await persistEdit(f)) return;
       ui.sheet = null;
       closeThenDraw();
     } finally {
       saving = false;
     }
+  });
+
+  // 수정 창: 바꾼 값만 저장하고(다른 기기 값은 덮지 않음) 창은 그대로 둔다. 저장 버튼 없이 자동으로 부른다.
+  async function persistEdit(f) {
+    if (!f.title.trim()) return false; // 제목을 다 지운 동안은 저장하지 않는다
+    const added = f.atts.filter((a) => f.pending.has(a.id));
+    if (!await storePending(f)) return false;
+    const item = store.get(f.id);
+    if (!item || item.deleted) { if (ui.sheet === f) ui.sheet = null; toast('이미 삭제된 항목입니다'); render(); return false; }
+    const was = f.original;
+    const patch = {};
+    for (const key of ['area', 'title', 'client', 'note']) if (f[key] !== was[key]) patch[key] = f[key];
+    const daysChanged = f.repeat === 'weekly' && JSON.stringify(f.weekdays) !== JSON.stringify(was.weekdays);
+    if (f.due !== was.due || f.repeat !== was.repeat || daysChanged) {
+      Object.assign(patch, { due: f.due || null, repeat: f.repeat });
+      if (f.repeat === 'weekly') patch.weekdays = f.weekdays;
+    }
+    const gone = new Set(f.removed.map((r) => r.att.id));
+    if (added.length || gone.size) {
+      patch.attachments = [...(item.attachments ?? []).map((a) => (gone.has(a.id) ? { ...a, deleted: true, at: Date.now() } : a)), ...added];
+    }
+    if (Object.keys(patch).length) {
+      save(editItem(item, patch));
+      f.savedAt = Date.now();
+    }
+    f.original = { ...was, area: f.area, title: f.title, client: f.client, due: f.due, repeat: f.repeat, weekdays: [...f.weekdays], note: f.note };
+    f.pending.clear();
+    f.removed = [];
+    return true;
+  }
+  let autoTimer = null;
+  // 수정 창에서 값을 바꾸면 잠깐 뒤 저장(한글 조합 중이면 기다린다)
+  function autoSave(f = ui.sheet) {
+    if (!f?.id || f.kind !== 'task') return;
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(guard(async () => {
+      if (composing) return autoSave(f);
+      if (ui.sheet !== f || saving) return;
+      saving = true;
+      try {
+        if (await persistEdit(f)) { flipMain(); if (ui.sheet === f) renderLayer(); }
+      } finally { saving = false; }
+    }), 600);
+  }
+  // 수정 창 닫기: 남은 변경을 먼저 저장
+  const closeEdit = guard(async () => {
+    const f = ui.sheet;
+    clearTimeout(autoTimer);
+    if (f?.id && f.kind === 'task' && f.touched) await persistEdit(f);
+    if (ui.sheet === f) ui.sheet = null;
+    render();
   });
 
   /* 상세 칸(PC)에서는 첨부를 바로 반영한다. */
@@ -388,8 +428,10 @@ export function startApp({ store, sync, blobs, extras }) {
     const open = () => {
       // 메모 화면에는 상세 칸이 없으므로 바로 수정 창을 연다.
       if (!desktop.matches || ui.view === '메모') return openEdit(item.id);
+      flushDetail();
       ui.selected = item.id;
       ui.detailMessages = [];
+      ui.detailSavedAt = 0;
       render();
     };
     const state = `${item.done ? '.done' : ''}${plan ? '.plan' : ''}${desktop.matches && ui.selected === item.id ? '.sel' : ''}`;
@@ -400,10 +442,18 @@ export function startApp({ store, sync, blobs, extras }) {
           isRepeating(item) && icon('rep'), meta.length > 0 && h('span', {}, meta),
           atts.length > 0 && h('span.clip', {}, icon('clip'), String(atts.length)),
           states.includes('fail') ? h('span.late.gap', {}, '첨부 올리기 실패') : states.includes('wait') && h('span.gap', {}, '올리기 대기'))),
+      !plan && ddayBadge(item),
       plan
         ? h('span.ck', { 'aria-hidden': 'true' }, h('i'))
         : h('button.ck', { type: 'button', 'data-k': `ck-${item.id}`, 'aria-label': `${item.done ? '완료 취소' : '완료'}: ${item.title}`, onclick: () => toggle(item.id) },
           h('i', {}, icon('check'))));
+  }
+  // 마감 D-day 표시: 지남은 빨간색, 오늘은 진하게, 3일 안은 보통, 그 뒤는 흐리게
+  function ddayBadge(item) {
+    const { text, n } = dday(item, today);
+    if (!text) return null;
+    const tone = n < 0 ? '.late' : n === 0 ? '.now' : n <= 3 ? '.near' : '';
+    return h(`span.dd${tone}`, { 'aria-label': n < 0 ? `마감 ${-n}일 지남` : n === 0 ? '오늘 마감' : `마감 ${n}일 전` }, text);
   }
   const group = (title, list, options, late = false) => list.length > 0 && [
     h(`h3${late ? '.late' : ''}`, {}, h('span', {}, title)),
@@ -679,28 +729,87 @@ export function startApp({ store, sync, blobs, extras }) {
       icon('note'), h('span', {}, titleOf(m)), icon('next')));
   };
 
+  // PC 상세: 그림자 있는 떠 있는 창. 항목을 누르면 그 자리에서 고치고 바로 저장한다(저장 버튼 없음).
+  let detailTimer = null;
+  let detailSave = null;
+  function patchSelected(patch) {
+    const item = store.get(ui.selected);
+    if (!item || item.deleted) return;
+    if ('title' in patch && !String(patch.title).trim()) return; // 제목을 다 지운 동안은 저장하지 않는다
+    save(editItem(item, patch));
+    ui.detailSavedAt = Date.now();
+    render();
+  }
+  // 글자 칸은 잠깐 멈추면 저장(한글 조합 중에는 기다린다), 칸을 떠나면 바로 저장
+  function typed(key, value) {
+    clearTimeout(detailTimer);
+    detailSave = () => { detailSave = null; patchSelected({ [key]: value }); };
+    detailTimer = setTimeout(() => { if (composing) return typed(key, value); detailSave?.(); }, 700);
+  }
+  const flushDetail = () => { clearTimeout(detailTimer); detailSave?.(); };
+  function scheduleSelected(patch) {
+    const item = store.get(ui.selected);
+    if (!item) return;
+    const next = { ...patch };
+    const due = 'due' in next ? next.due : dueOf(item);
+    const repeat = 'repeat' in next ? next.repeat : (isRepeating(item) ? item.repeat : 'none');
+    if (repeat !== 'none' && !due) next.due = today;
+    if ('due' in next && !next.due) next.repeat = 'none';
+    if (repeat === 'weekly' && !next.weekdays && !weekdayList(item).length) next.weekdays = [weekday(next.due || due || today)];
+    if ('due' in next || 'weekdays' in next) next.repeat = next.repeat ?? repeat;
+    patchSelected(next);
+  }
+
   function detailPanel(items) {
     const element = $('detail');
     const item = alive(items).find((t) => t.id === ui.selected);
-    element.classList.toggle('open', !wide.matches && !!item && ui.view !== '메모');
-    if (ui.view === '메모') return replace(element);
-    if (!item) return replace(element, h('div.empty.small', {}, '할 일을 누르면 여기에 자세히 보입니다'));
-    const text = (label, value, late) => value && field(label, h(`div.in${late ? '.late' : ''}`, {}, value));
-    const due = dueOf(item);
-    const late = isLate(item, today);
+    element.classList.toggle('open', !!item && ui.view !== '메모');
+    if (ui.view === '메모' || !item) return replace(element);
     const discard = (att) => detailDiscard(item.id, att);
+    const text = (key, tag, props) => h(tag, {
+      ...props, 'data-k': `d-${key}`, value: String(item[key] ?? ''), 'aria-label': props.label,
+      oninput: (e) => typed(key, e.target.value),
+      onchange: flushDetail,
+      onkeydown: (e) => { if (tag.startsWith('input') && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); },
+    });
+    const due = dueOf(item) ?? '';
+    const repeat = isRepeating(item) ? item.repeat : 'none';
+    const days = weekdayList(item).length ? weekdayList(item) : [weekday(due || today)];
+    const quick = [['오늘', today], ['내일', addDays(today, 1)], ['다음 주', addDays(today, 7 - ((weekday(today) + 6) % 7))]];
+    const custom = !!due && !quick.some(([, v]) => v === due);
+    const clients = clientList();
+    const toggleDay = (w) => () => {
+      const on = days.includes(w);
+      if (on && days.length === 1) return;
+      scheduleSelected({ repeat: 'weekly', weekdays: (on ? days.filter((x) => x !== w) : [...days, w]).sort((a, b) => a - b) });
+    };
+    const { text: dd, n } = dday(item, today);
     replace(element,
-      h('div.dh', {}, h('h2', {}, String(item.title ?? '')),
-        h('button.tbtn', { type: 'button', onclick: () => { ui.selected = null; render(); } }, '닫기')),
+      h('div.dh', {},
+        text('title', 'input.dt-title', { type: 'text', label: '제목', placeholder: '무엇을 할까요' }),
+        h('button.tbtn', { type: 'button', 'data-k': 'd-close', onclick: () => { flushDetail(); ui.selected = null; render(); } }, '닫기')),
+      h('div.dsub', {}, dd && h(`span.dd${n < 0 ? '.late' : n === 0 ? '.now' : n <= 3 ? '.near' : ''}`, {}, dd),
+        item.done && h('span', {}, '완료'), h('span.saved', {}, ui.detailSavedAt ? `자동 저장됨 ${clock(ui.detailSavedAt)}` : '누르면 바로 고칠 수 있어요')),
       sourceMemo(item.memoId),
-      text('구분', item.area === 'life' ? '생활' : '업무'),
-      text('거래처', item.area === 'work' && String(item.client || '')),
-      text('마감', due ? `${longDate(due)}${late ? ', 지남' : ''}` : '날짜 없음', late),
-      text('반복', repeatText(item)),
-      text('상태', item.done && '완료'),
-      text('메모', String(item.note || '')),
+      field('구분', h('div.opts', {}, [['work', '업무'], ['life', '생활']].map(([v, label]) =>
+        toggleButton(`da-${v}`, label, (item.area === 'life' ? 'life' : 'work') === v, () => patchSelected({ area: v }))))),
+      item.area !== 'life' && field('거래처',
+        text('client', 'input.in', { type: 'text', label: '거래처', placeholder: '비워도 됩니다', list: 'd-clients' }),
+        h('datalist', { id: 'd-clients' }, clients.map((c) => h('option', { value: c })))),
+      field('마감', h('div.opts', {},
+        toggleButton('dq-none', '없음', !due, () => scheduleSelected({ due: '', repeat: 'none' })),
+        quick.map(([label, v]) => toggleButton(`dq-${label}`, label, due === v, () => scheduleSelected({ due: v }))),
+        h(`span.pick${custom ? '.on' : ''}`, {}, custom ? longDate(due) : '날짜 선택',
+          h('input', {
+            type: 'date', 'data-k': 'd-due', value: due, 'aria-label': '날짜 직접 선택',
+            onclick: (e) => { try { e.target.showPicker?.(); } catch { /* 지원하지 않는 브라우저 */ } },
+            onchange: (e) => scheduleSelected(e.target.value ? { due: e.target.value } : { due: '', repeat: 'none' }),
+          })))),
+      field('반복',
+        h('div.opts', {}, REPEAT_CHIPS.map(([v, label]) => toggleButton(`dr-${v}`, label, repeat === v, () => scheduleSelected({ repeat: v })))),
+        repeat === 'weekly' && h('div.days', {}, [...DAYS].map((d, w) => toggleButton(`dw-${w}`, d, days.includes(w), toggleDay(w))))),
+      field('메모', text('note', 'textarea.in', { label: '메모', placeholder: '메모를 적으세요' })),
       h('div.f-row', {}, attach.area({ list: liveAttachments(item), pc: true, messages: ui.detailMessages, onAdd: (list) => detailAdd(item.id, list), onRemove: discard, onDiscard: discard })),
-      h('div.pad', {}, h('button.btn.fill.wide', { type: 'button', 'data-k': 'p-edit', onclick: () => openEdit(item.id) }, '수정')),
       h('button.del', { type: 'button', 'data-k': 'p-del', onclick: () => remove(item.id) }, '할 일 삭제'));
   }
 
@@ -747,15 +856,16 @@ export function startApp({ store, sync, blobs, extras }) {
   function sheet() {
     const f = ui.sheet;
     const memoKind = f.kind === 'memo';
-    const close = () => { ui.sheet = null; render(); };
+    const editing = !!f.id && !memoKind;   // 있는 할 일: 고치면 바로 저장, 저장 버튼 없음
+    const close = editing ? closeEdit : () => { ui.sheet = null; render(); };
     const input = (key, tag, props) => h(tag, {
       ...props, 'data-k': `f-${key}`, value: f[key], 'aria-label': props.label,
-      oninput: (e) => { f[key] = e.target.value; f.touched = true; },
+      oninput: (e) => { f[key] = e.target.value; f.touched = true; autoSave(f); },
     });
     const options = (...children) => h('div.opts', {}, children);
     const title = input('title', 'input.title-in', {
       type: 'text', label: '제목', placeholder: memoKind ? '메모 제목' : '무엇을 할까요',
-      onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) submit(); },
+      onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { if (editing) e.target.blur(); else submit(); } },
     });
     const clients = clientList();
     const client = (memoKind || f.area === 'work') && field('거래처',
@@ -797,11 +907,15 @@ export function startApp({ store, sync, blobs, extras }) {
       const del = f.id && h('button.del', { type: 'button', 'data-k': 'f-del', onclick: () => remove(f.id) }, '할 일 삭제');
       content = [title, phrases, sourceMemo(f.memoId), area, client, files_, due, repeat, note, del];
     }
-    const name = f.id ? '수정' : memoKind ? '새 메모' : '새 할 일';
-    return h('div.shade', { onclick: (e) => { if (e.target === e.currentTarget && !f.touched) close(); } },
+    const name = f.id ? '할 일' : memoKind ? '새 메모' : '새 할 일';
+    const head = editing
+      ? h('div.sh', {}, h('span.saved', {}, f.savedAt ? `자동 저장됨 ${clock(f.savedAt)}` : '고치면 바로 저장돼요'), h('b', {}, name),
+        h('button.tbtn', { type: 'button', 'data-k': 'f-done', onclick: close }, '닫기'))
+      : h('div.sh', {}, h('button.tbtn', { type: 'button', 'data-k': 'f-cancel', onclick: close }, '취소'), seg || h('b', {}, name),
+        h('button.tbtn', { type: 'button', 'data-k': 'f-save', onclick: submit }, '저장'));
+    return h('div.shade', { onclick: (e) => { if (e.target === e.currentTarget && (editing || !f.touched)) close(); } },
       h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': name },
-        h('div.sh', {}, h('button.tbtn', { type: 'button', 'data-k': 'f-cancel', onclick: close }, '취소'), seg || h('b', {}, name),
-          h('button.tbtn', { type: 'button', 'data-k': 'f-save', onclick: submit }, '저장')),
+        head,
         h('div.body', {}, content)));
   }
 
@@ -1171,7 +1285,7 @@ export function startApp({ store, sync, blobs, extras }) {
   const layers = () => [
     ui.view === '메모' && ui.query !== null && 'search',
     ui.view === '메모' && ui.trash && 'trash',
-    desktop.matches && !wide.matches && ui.view !== '메모' && alive(store.items()).some((t) => t.id === ui.selected) && 'detail',
+    desktop.matches && ui.view !== '메모' && alive(store.items()).some((t) => t.id === ui.selected) && 'detail',
     !wide.matches && memo.isOpen() && 'editor',
     memo.viewing() && 'version',
     ui.settings && 'settings',
@@ -1189,9 +1303,9 @@ export function startApp({ store, sync, blobs, extras }) {
     if (top === 'editor') return memo.close();
     if (top === 'themer') return closeThemer();
     if (top === 'rename') ui.rename = null;
-    else if (top === 'sheet') ui.sheet = null;
+    else if (top === 'sheet') { if (ui.sheet?.id && ui.sheet.kind === 'task') return closeEdit(); ui.sheet = null; }
     else if (top === 'settings') ui.settings = null;
-    else if (top === 'detail') ui.selected = null;
+    else if (top === 'detail') { flushDetail(); ui.selected = null; }
     else if (top === 'search') ui.query = null;
     else if (top === 'trash') ui.trash = false;
     else return;
@@ -1334,6 +1448,16 @@ export function startApp({ store, sync, blobs, extras }) {
   addEventListener('storage', refresh);
   wide.addEventListener('change', render);
   desktop.addEventListener('change', render);
+  // 떠 있는 상세 창: 바깥(다른 할 일 말고)을 누르면 닫는다. 그 위에 다른 창이 떠 있으면 두지 않는다.
+  addEventListener('pointerdown', (e) => {
+    if (!desktop.matches || layers().at(-1) !== 'detail') return;
+    const t = e.target;
+    if (!(t instanceof Element) || t.closest('#detail')) return;
+    if (t.closest('#main .row')) return; // 다른 할 일을 누르면 그 할 일로 바뀐다
+    flushDetail();
+    ui.selected = null;
+    render();
+  }, true);
   setInterval(() => { tick(); if (document.visibilityState === 'visible') sync.poll(); }, 30000);
 
   expireLocal();

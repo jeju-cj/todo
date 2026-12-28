@@ -36,3 +36,12 @@ export const stampText = (ms, today) => {
   const d = localDate(new Date(ms));
   return `${d === today ? '오늘' : monthDay(d)} ${clock(ms)}`;
 };
+
+// 마감까지 남은 날: D-3, D-day, 지나면 D+2. 마감이 없거나 끝낸 할 일은 ''.
+export function dday(item, today) {
+  const d = dueOf(item);
+  if (!d || item.done) return { text: '', n: null };
+  const n = Math.round((Date.UTC(...ymd(d)) - Date.UTC(...ymd(today))) / 864e5);
+  return { text: n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`, n };
+}
+const ymd = (s) => { const { y, m, d } = parts(s); return [y, m - 1, d]; };
