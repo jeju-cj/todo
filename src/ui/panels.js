@@ -422,7 +422,8 @@ export function createPanels({ store, share, today, render, openItem, openSettin
         order.splice(i, 0, key);
         const now = layout();
         const next = { left: now.left.filter((k) => k !== key), right: now.right.filter((k) => k !== key) };
-        next[side] = order;
+        // 꺼 둔 패널은 화면에 없으니 원래 쪽 끝에 그대로 둔다
+        next[side] = [...order, ...next[side].filter((k) => !order.includes(k))];
         dragging = null;
         share({ panelLayout: next });
       },
