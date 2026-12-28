@@ -718,7 +718,9 @@ export function startApp({ store, sync, blobs, extras }) {
     const el = $('rail');
     if (!el) return;
     if (!wide.matches || ui.view === '메모') return replace(el);
-    replace(el, panels().renderZone('right', panelCtx(items)));
+    const zone = panels().renderZone('right', panelCtx(items));
+    $('app').classList.toggle('norail', !zone.querySelector('[data-pn]'));
+    replace(el, zone);
   }
 
   function sideMenu(items) {
@@ -1265,6 +1267,7 @@ export function startApp({ store, sync, blobs, extras }) {
           h('div.f-row', {}, h(`button.sw${store.quoteOn() ? '.on' : ''}.first`, {
             type: 'button', role: 'switch', 'aria-checked': String(store.quoteOn()), 'data-k': 'set-quote', onclick: () => share({ quote: !store.quoteOn() }),
           }, h('span', {}, '오늘의 한마디'), h('i'))),
+          field('좌우 칸', h('div.cap', {}, 'PC 넓은 화면의 왼쪽·오른쪽 패널. 패널 제목 옆 X로 끄고, 여기서 다시 켜요. 제목을 끌면 자리를 옮겨요.'), panels().switches()),
           !linked && saved && googleField(),
           !linked && !saved && !googleOn() && googleField(),
           clientField(),

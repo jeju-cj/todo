@@ -294,7 +294,27 @@ export function createPanels({ store, share, today, render, openItem }) {
         requestAnimationFrame(() => { sec.classList.add('pn-moving'); document.body.classList.add('pn-dragging'); });
       },
       ondragend: () => { dragging = null; document.body.classList.remove('pn-dragging'); document.querySelectorAll('.pn-moving').forEach((x) => x.classList.remove('pn-moving')); clearMarks(); },
-    }, title, aside && h('span.pn-aside', {}, aside));
+    }, title, aside && h('span.pn-aside', {}, aside),
+    // 패널 끄기: 제목 줄 오른쪽 X. 다시 켜기는 설정의 '좌우 칸'
+    h('button.pn-off', { type: 'button', draggable: 'false', 'aria-label': `${title} 패널 끄기`, title: '패널 끄기 (설정에서 다시 켤 수 있어요)',
+      onmousedown: (e) => e.stopPropagation(),
+      onclick: (e) => { const key = e.currentTarget.closest('[data-pn]')?.dataset.pn; if (key) setHidden(key, true); } }, icon('x')));
+  }
+  const NAMES = { ann: '기념일·D-day', tl: '하루 타임라인', wk: '이번 주', habit: '습관' };
+  const hidden = () => (Array.isArray(shared().panelHidden) ? shared().panelHidden.filter((k) => KEYS.includes(k)) : []);
+  function setHidden(key, off) {
+    if (editing) stopEditing();
+    const rest = hidden().filter((k) => k !== key);
+    share({ panelHidden: off ? [...rest, key] : rest });
+  }
+  // 설정 화면의 켜기·끄기 스위치
+  function switches() {
+    const { left, right } = layout();
+    const off = hidden();
+    return [...left.map((k) => [k, '왼쪽']), ...right.map((k) => [k, '오른쪽'])].map(([k, side]) => h(`button.sw${off.includes(k) ? '' : '.on'}`, {
+      type: 'button', role: 'switch', 'aria-checked': String(!off.includes(k)), 'data-k': `set-pn-${k}`,
+      onclick: () => setHidden(k, !off.includes(k)),
+    }, h('span', {}, NAMES[k], h('small.sw-sub', {}, ` ${side}`)), h('i')));
   }
   const clearMarks = () => document.querySelectorAll('.pn-drop').forEach((x) => x.remove());
   function dropIndex(zone, y) {
@@ -340,10 +360,11 @@ export function createPanels({ store, share, today, render, openItem }) {
       ann: anniversaryBlock,
       habit: habitBlock,
     };
-    return zone(side, layout()[side].map((k) => make[k]()));
+    const off = hidden();
+    return zone(side, layout()[side].filter((k) => !off.includes(k)).map((k) => make[k]()));
   }
 
-  return { renderZone, isEditing: () => !!editing };
+  return { renderZone, switches, isEditing: () => !!editing };
 }
 
 function focusSoon(key) {
