@@ -229,10 +229,11 @@ div.in{display:flex;align-items:center;white-space:pre-wrap}
   #app{display:grid;grid-template-columns:200px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh;margin:0;background:var(--bg);position:relative;overflow:hidden}
   #nav{display:none}
   #side{grid-area:1/1;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);padding:24px 14px;overflow-y:auto}
-  #side button{flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:10px;font-size:15px;color:var(--ink2);text-align:left}
-  #side button svg.i{width:20px;height:20px}
-  #side button .n{margin-left:auto;font-size:13px;color:var(--ink3)}
-  #side button[aria-current="page"]{background:var(--bg2);color:var(--ink);font-weight:700}
+  /* 메뉴 단추만. 왼쪽 칸 패널 안의 단추에는 닿지 않게 */
+  #side>button,#side .subm>button{flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:10px;font-size:15px;color:var(--ink2);text-align:left}
+  #side>button svg.i,#side .subm>button svg.i{width:20px;height:20px}
+  #side>button .n,#side .subm>button .n{margin-left:auto;font-size:13px;color:var(--ink3)}
+  #side>button[aria-current="page"],#side .subm>button[aria-current="page"]{background:var(--bg2);color:var(--ink);font-weight:700}
   #side h3{margin:18px 12px 4px}
   #side .subm{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px}
   #side .subm button{padding-left:42px;min-height:36px;font-size:14px}
