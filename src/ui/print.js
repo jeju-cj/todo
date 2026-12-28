@@ -29,14 +29,14 @@ function upcoming(date, today, items, memos, events) {
     const { real, plan } = onDay(items, day, today);
     const rows = [
       ...eventsOn(events, day).map((e) => [eventTime(e), eventTitle(e), '']),
-      ...real.filter((t) => !t.done && dueOf(t) === day).map((t) => ['할 일', String(t.title ?? ''), t.area === 'life' ? '생활' : t.client || '']),
-      ...plan.filter((t) => t.repeat !== 'daily' && t.repeat !== 'weekdays').map((t) => ['반복', String(t.title ?? ''), '']),
-      ...memosOn(memos, day).map((x) => ['메모', titleOf(x), x.client || '']),
+      ...real.filter((t) => !t.done && dueOf(t) === day).map((t) => ['할 일', String(t.title ?? ''), t.area === 'life' ? '생활' : '', t.area === 'life' ? '' : t.client || '']),
+      ...plan.filter((t) => t.repeat !== 'daily' && t.repeat !== 'weekdays').map((t) => ['반복', String(t.title ?? ''), '', t.area === 'life' ? '' : t.client || '']),
+      ...memosOn(memos, day).map((x) => ['메모', titleOf(x), '', x.client || '']),
     ];
     if (!rows.length) continue;
     const holiday = holidayName(day);
     out.push(h('p.pr-day', {}, `${monthDay(day)} (${dayName(day)})${holiday ? ` ${holiday}` : ''}`),
-      rows.map(([tag, text, sub]) => h('div.pr-wk', {}, h('em', {}, tag), h('span', {}, text, sub && h('small', {}, sub)))));
+      rows.map(([tag, text, sub, client]) => h('div.pr-wk', {}, h('em', {}, tag), h('span', {}, text, sub && h('small', {}, sub)), client && h('span.pr-cl', {}, client))));
   }
   return out;
 }
@@ -60,8 +60,9 @@ export function printSheet({ date, today, items, memos, events, updatedAt, quote
   const notes = memosOn(memos, date);
 
   const task = (t, plan) => {
-    const sub = [t.area === 'life' ? '생활' : t.client, repeatText(t), !plan && isLate(t, today) && dueOf(t) && `마감 ${monthDay(dueOf(t))}`].filter(Boolean).join(', ');
-    return h('div.pr-item', {}, h('i'), h('div', {}, h('b', {}, String(t.title ?? '')), sub && h('small', {}, sub)));
+    const client = t.area === 'life' ? '' : t.client;
+    const sub = [t.area === 'life' && '생활', repeatText(t), !plan && isLate(t, today) && dueOf(t) && `마감 ${monthDay(dueOf(t))}`].filter(Boolean).join(', ');
+    return h('div.pr-item', {}, h('i'), h('div', {}, h('div.pr-ln', {}, h('b', {}, String(t.title ?? '')), client && h('span.pr-cl', {}, client)), sub && h('small', {}, sub)));
   };
   const block = (title, rows, cls = '') => rows.length > 0 && h(`section${cls}`, {}, h('h2', {}, title), rows);
   // 업무 먼저, 생활은 뒤에(생활은 보조 줄에 '생활')
@@ -83,7 +84,7 @@ export function printSheet({ date, today, items, memos, events, updatedAt, quote
         block(isToday ? '오늘 일정' : `${m}월 ${d}일 일정`, dayTodo.map(({ t, plan }) => task(t, plan)))),
       h('div', {},
         block(`일정${old}`, list.map((e) => h('div.pr-ev', {}, h('time', {}, eventTime(e)), h('div', {}, h('b', {}, eventTitle(e)), h('small', {}, String(e.calendar ?? '')))))),
-        block('메모', notes.map((x) => h('div.pr-memo', {}, h('b', {}, titleOf(x)), x.client && h('small', {}, x.client)))),
+        block('메모', notes.map((x) => h('div.pr-memo', {}, h('div.pr-ln', {}, h('b', {}, titleOf(x)), x.client && h('span.pr-cl', {}, x.client))))),
         week.length > 0 && h('section.pr-week', {}, h('h2', {}, '이번 주 다가오는 일정'), week))),
     h('div.pr-write', {}, h('h2', {}, '적을 곳'), h('div.pr-lines', {}, Array.from({ length: 30 }, () => h('i')))),
     // 문구 굵게, 말한 사람은 다음 줄. 인쇄물에서는 오른쪽 끝에 맞춘다

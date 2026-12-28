@@ -546,10 +546,18 @@ textarea.in.tall{height:160px}
   .pr-item>i{width:4.2mm;height:4.2mm;border:1.2px solid #000;flex:none;margin-top:.5mm}
   .pr b{display:block;font-weight:500}
   .pr small{display:block;font-size:8.5pt;color:#444}
+  /* 거래처는 제목과 같은 줄 오른쪽 끝 */
+  .pr-item>div{flex:1;min-width:0}
+  .pr-ln{display:flex;align-items:baseline;gap:3mm}
+  .pr-ln b{flex:1;min-width:0}
+  .pr-cl{flex:none;margin-left:auto;font-size:8.5pt;color:#444;white-space:nowrap}
+  .pr-wk>span:not(.pr-cl){flex:1}
   .pr-ev time{width:17mm;flex:none;font-size:8.5pt;padding-top:.6mm}
   .pr-write{flex:1 1 0;min-height:42mm;display:flex;flex-direction:column;overflow:hidden}
-  .pr-lines{flex:1 1 0;overflow:hidden;min-height:34mm}
-  .pr-lines i{display:block;height:8.5mm;border-bottom:1px solid #999}
+  /* 줄은 아래(바닥글 선)부터 쌓아, 남는 높이는 위쪽에서 잘리게 한다. 맨 아래 칸은 바닥글 선이 대신한다 */
+  .pr-lines{flex:1 1 0;overflow:hidden;min-height:34mm;margin-top:2mm;display:flex;flex-direction:column-reverse}
+  .pr-lines i{display:block;flex:none;height:8.5mm;border-top:1px dashed #d6d6d6}
+  .pr-write:last-child .pr-lines i:first-child{border-bottom:1px dashed #d6d6d6}
   .pr footer{border-top:1px solid #000;padding-top:2mm;font-size:10pt;text-align:right;break-inside:avoid}
   .pr footer>div{width:fit-content;max-width:100%;margin:0 0 0 auto;font-weight:700;line-height:1.6}
   .pr footer small{display:block;white-space:pre-line;font-size:8.5pt;font-weight:400;text-align:right}
@@ -651,6 +659,8 @@ textarea.in.tall{height:160px}
 .peek .pk-more{margin-top:6px;font-size:12px}
 
 /* 마감 D-day */
+.rcl{flex:0 1 auto;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink2);cursor:pointer;padding:8px 0}
+.done .rcl{color:var(--ink3)}
 .dd{flex:none;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink3);padding:2px 7px;border-radius:999px;background:var(--bg2);letter-spacing:-.2px}
 .dd.near{color:var(--ink2)}
 .dd.now{color:var(--on-ink);background:var(--ink)}

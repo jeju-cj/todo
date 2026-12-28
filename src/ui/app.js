@@ -421,7 +421,8 @@ export function startApp({ store, sync, blobs, extras }) {
     const late = !plan && isLate(item, today);
     const meta = [];
     const add = (node) => { if (meta.length) meta.push(', '); meta.push(node); };
-    if (client && item.area === 'work' && item.client) add(String(item.client));
+    // 거래처는 제목 줄 오른쪽 끝에 따로 둔다
+    const clientName = client && item.area === 'work' && item.client ? String(item.client) : '';
     if (isRepeating(item)) add(repeatText(item));
     if ((date || late) && !plan && dueOf(item)) add(late ? h('span.late', {}, dueLabel(item, today)) : dueLabel(item, today));
     const atts = liveAttachments(item);
@@ -444,6 +445,7 @@ export function startApp({ store, sync, blobs, extras }) {
           isRepeating(item) && icon('rep'), meta.length > 0 && h('span', {}, meta),
           atts.length > 0 && h('span.clip', {}, icon('clip'), String(atts.length)),
           states.includes('fail') ? h('span.late.gap', {}, '첨부 올리기 실패') : states.includes('wait') && h('span.gap', {}, '올리기 대기'))),
+      clientName && h('span.rcl', { title: clientName, onclick: open }, clientName),
       !plan && ddayBadge(item),
       plan
         ? h('span.ck', { 'aria-hidden': 'true' }, h('i'))
