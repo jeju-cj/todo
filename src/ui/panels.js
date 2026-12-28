@@ -89,8 +89,8 @@ export function createPanels({ store, share, today, render, openItem }) {
       const pa = da < today(); const pb = db < today();
       return pa !== pb ? (pa ? 1 : -1) : da.localeCompare(db);
     });
-    return h('section.pn', {},
-      h('h3', {}, '기념일·D-day'),
+    return h('section.pn', { 'data-pn': 'ann' },
+      grip('기념일·D-day'),
       list.map(annRow),
       h('button.pn-add', { type: 'button', 'data-k': 'ann-add', onclick: () => {
         const id = newId('a');
@@ -129,8 +129,8 @@ export function createPanels({ store, share, today, render, openItem }) {
         n > 1 && h('small', {}, `${n}일째`)));
   }
   function habitBlock() {
-    return h('section.pn', {},
-      h('h3', {}, '습관'),
+    return h('section.pn', { 'data-pn': 'habit' },
+      grip('습관'),
       habits().map(habitRow),
       h('button.pn-add', { type: 'button', 'data-k': 'hb-add', onclick: () => {
         const id = newId('h');
@@ -192,8 +192,8 @@ export function createPanels({ store, share, today, render, openItem }) {
         grid.append(line);
       }
     }
-    return h('section.pn.rail-tl', {},
-      h('h3', {}, date === today() ? '오늘 타임라인' : `${monthDay(date)} 타임라인`),
+    return h('section.pn.rail-tl', { 'data-pn': 'tl' },
+      grip(date === today() ? '오늘 타임라인' : `${monthDay(date)} 타임라인`),
       (allDay.length > 0 || untimed > 0) && h('div.tl-top', {},
         allDay.map((e) => h('span.tl-all', {}, eventTitle(e))),
         untimed > 0 && h('span.tl-free', {}, `시간 안 정한 할 일 ${untimed}건`)),
@@ -220,10 +220,84 @@ export function createPanels({ store, share, today, render, openItem }) {
             : h('div.wk-r', {}, h(`i.${r.mark}`), h('span', {}, r.text)))))
           : h('div.wk-rows.none', {}, '—')));
     }
-    return h('section.pn.rail-wk', {}, h('h3', {}, '이번 주'), days);
+    return h('section.pn.rail-wk', { 'data-pn': 'wk' }, grip('이번 주'), days);
   }
 
-  return { anniversaryBlock, habitBlock, timelineBlock, weekBlock, isEditing: () => !!editing };
+  /* ---------- 끌어서 옮기기: 패널 제목을 잡고 왼쪽·오른쪽 칸 어디로든. 배치는 settings.json의 panelLayout ---------- */
+  const KEYS = ['tl', 'wk', 'ann', 'habit'];
+  const DEFAULT = { left: ['habit'], right: ['ann', 'tl', 'wk'] }; // D-day는 타임라인 위
+  function layout() {
+    const saved = shared().panelLayout;
+    const clean = (list) => (Array.isArray(list) ? list.filter((k, i) => KEYS.includes(k) && list.indexOf(k) === i) : []);
+    let left = clean(saved?.left);
+    let right = clean(saved?.right).filter((k) => !left.includes(k));
+    if (!saved) { left = [...DEFAULT.left]; right = [...DEFAULT.right]; }
+    for (const k of KEYS) if (!left.includes(k) && !right.includes(k)) (DEFAULT.left.includes(k) ? left : right).push(k);
+    return { left, right };
+  }
+  let dragging = null;
+  function grip(title) {
+    return h('h3.pn-grip', {
+      draggable: 'true', title: '끌어서 옮기기',
+      ondragstart: (e) => {
+        const sec = e.currentTarget.closest('[data-pn]');
+        dragging = sec.dataset.pn;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragging);
+        try { e.dataTransfer.setDragImage(sec, 24, 12); } catch { /* 지원하지 않는 브라우저 */ }
+        requestAnimationFrame(() => { sec.classList.add('pn-moving'); document.body.classList.add('pn-dragging'); });
+      },
+      ondragend: () => { dragging = null; document.body.classList.remove('pn-dragging'); document.querySelectorAll('.pn-moving').forEach((x) => x.classList.remove('pn-moving')); clearMarks(); },
+    }, title);
+  }
+  const clearMarks = () => document.querySelectorAll('.pn-drop').forEach((x) => x.remove());
+  function dropIndex(zone, y) {
+    const secs = [...zone.querySelectorAll(':scope > [data-pn]')].filter((x) => x.dataset.pn !== dragging);
+    const i = secs.findIndex((x) => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    return { secs, i: i < 0 ? secs.length : i };
+  }
+  function zone(side, blocks) {
+    return h('div.pn-zone', {
+      'data-zone': side,
+      ondragover: (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const z = e.currentTarget;
+        const { secs, i } = dropIndex(z, e.clientY);
+        clearMarks();
+        const mark = h('div.pn-drop');
+        if (secs[i]) z.insertBefore(mark, secs[i]); else z.append(mark);
+      },
+      ondragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) clearMarks(); },
+      ondrop: (e) => {
+        e.preventDefault();
+        const key = dragging || e.dataTransfer.getData('text/plain');
+        if (!KEYS.includes(key)) return;
+        const { secs, i } = dropIndex(e.currentTarget, e.clientY);
+        clearMarks();
+        const order = secs.map((x) => x.dataset.pn);
+        order.splice(i, 0, key);
+        const now = layout();
+        const next = { left: now.left.filter((k) => k !== key), right: now.right.filter((k) => k !== key) };
+        next[side] = order;
+        dragging = null;
+        share({ panelLayout: next });
+      },
+    }, blocks);
+  }
+  // ctx: { date, items, memos, events }
+  function renderZone(side, ctx) {
+    const make = {
+      tl: () => timelineBlock(ctx.date, ctx.items, ctx.events),
+      wk: () => weekBlock(ctx.date, ctx.items, ctx.memos, ctx.events),
+      ann: anniversaryBlock,
+      habit: habitBlock,
+    };
+    return zone(side, layout()[side].map((k) => make[k]()));
+  }
+
+  return { renderZone, isEditing: () => !!editing };
 }
 
 function focusSoon(key) {

@@ -711,12 +711,12 @@ export function startApp({ store, sync, blobs, extras }) {
     store, share: (patch) => share(patch), today: () => today, render,
     openItem: (id) => { flushDetail(); ui.selected = id; ui.detailMessages = []; ui.detailSavedAt = 0; ui.detailOpen = new Set(); render(); },
   }));
+  const panelCtx = (items) => ({ date: ui.view === '오늘' ? ui.day : today, items, memos: store.memos(), events: events() });
   function railPanel(items) {
     const el = $('rail');
     if (!el) return;
     if (!wide.matches || ui.view === '메모') return replace(el);
-    const date = ui.view === '오늘' ? ui.day : today;
-    replace(el, panels().timelineBlock(date, items, events()), panels().weekBlock(date, items, store.memos(), events()));
+    replace(el, panels().renderZone('right', panelCtx(items)));
   }
 
   function sideMenu(items) {
@@ -735,8 +735,7 @@ export function startApp({ store, sync, blobs, extras }) {
       button('note', '메모', aliveMemos(store.memos()).length, '메모'),
       clients.length > 0 && h('h3', {}, '거래처'),
       clients.map((c) => button(null, c, open.filter((t) => t.area === 'work' && t.client === c).length, '업무', c)),
-      wide.matches && panels().anniversaryBlock(),
-      wide.matches && panels().habitBlock(),
+      wide.matches && ui.view !== '메모' && panels().renderZone('left', panelCtx(items)),
       h('button.end', { type: 'button', 'data-k': 's-set', onclick: openSettings }, icon('gear'), h('span', {}, '설정')),
     ];
   }
