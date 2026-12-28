@@ -858,3 +858,10 @@ svg.ck{display:block;width:100%;height:100%}
 .wx-day small{font-size:11px;color:var(--ink3)}.wx-day small.wet{color:var(--gc);font-weight:600}
 .wx-lh{display:flex;gap:8px;justify-content:flex-end}.wx-lh span{color:var(--ink3);min-width:24px;text-align:right}.wx-lh b{font-weight:600;color:var(--ink);min-width:24px;text-align:right}
 .wx-day>svg.i{width:12px;height:12px;color:var(--ink3);transform:rotate(90deg);transition:transform .15s}
+
+/* 제목 없는 패널(시계·날씨): 얇은 손잡이 줄. 마우스를 올리면 잡는 점이 보인다 */
+#app .pn-zone .pn-grip.bare{min-height:18px;margin-bottom:0;display:flex;align-items:center}
+#app .pn-zone .pn-grip.bare::after{content:none}
+#app .pn-zone .pn-grip.bare::before{content:"⠿";font-size:12px;color:var(--ink3);opacity:0;transition:opacity .12s}
+#app .pn-zone .pn:hover .pn-grip.bare::before{opacity:1}
+#app .pn-zone .pn-grip.bare .pn-aside{margin-left:auto;font-size:12px}

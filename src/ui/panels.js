@@ -185,7 +185,7 @@ export function createPanels({ store, share, today, render, openItem, openSettin
   function clockBlock() {
     startTicking();
     return h('section.pn.ck-pn', { 'data-pn': 'clock' },
-      grip('시계', null, 'clock'),
+      grip('시계', null, 'clock', true),
       h('div.ck-box', {}, clockSvg(shared().clockStyle)));
   }
 
@@ -222,7 +222,7 @@ export function createPanels({ store, share, today, render, openItem, openSettin
           i === 0 ? icon('next') : h('i')))),
       ];
     }
-    return h('section.pn.wx-pn', { 'data-pn': 'wx' }, grip('날씨', place.name, 'wx'), body);
+    return h('section.pn.wx-pn', { 'data-pn': 'wx' }, grip('날씨', place.name, 'wx', true), body);
   }
 
   /* ---------- 설정 화면: 시계 모양, 날씨 지역 ---------- */
@@ -362,8 +362,10 @@ export function createPanels({ store, share, today, render, openItem, openSettin
     return { left, right };
   }
   let dragging = null;
-  function grip(title, aside, setKey) {
-    return h('h3.pn-grip', {
+  // bare: 제목 글자 없이 얇은 손잡이 줄만(시계·날씨). 끌기·끄기·설정은 그대로
+  function grip(title, aside, setKey, bare = false) {
+    return h(`h3.pn-grip${bare ? '.bare' : ''}`, {
+      'aria-label': bare ? `${title} 패널` : undefined,
       draggable: 'true', title: '끌어서 옮기기',
       ondragstart: (e) => {
         const sec = e.currentTarget.closest('[data-pn]');
@@ -374,7 +376,7 @@ export function createPanels({ store, share, today, render, openItem, openSettin
         requestAnimationFrame(() => { sec.classList.add('pn-moving'); document.body.classList.add('pn-dragging'); });
       },
       ondragend: () => { dragging = null; document.body.classList.remove('pn-dragging'); document.querySelectorAll('.pn-moving').forEach((x) => x.classList.remove('pn-moving')); clearMarks(); },
-    }, title, aside && h('span.pn-aside', {}, aside),
+    }, bare ? null : title, aside && h('span.pn-aside', {}, aside),
     setKey && h('button.pn-set', { type: 'button', draggable: 'false', 'aria-label': `${title} 설정`, title: '설정', 'data-k': `pn-set-${setKey}`,
       onmousedown: (e) => e.stopPropagation(), onclick: () => openSettings(setKey) }, icon('gear')),
     // 패널 끄기: 제목 줄 오른쪽 X. 다시 켜기는 설정의 '좌우 칸'
