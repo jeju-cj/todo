@@ -109,14 +109,14 @@ export function miniIcon(kind) {
 const DIRS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
 export const windDir = (deg) => DIRS[Math.round(((Number(deg) % 360) + 360) % 360 / 45) % 8];
 
-const CACHE = 'jejucj.todo.wx';
+const CACHE = 'jejucj.todo.wx2'; // 주간 예보가 들어가며 바뀜
 const FRESH_MS = 30 * 60 * 1000;
 export function weatherUrl(place) {
   const q = new URLSearchParams({
-    latitude: String(place.lat), longitude: String(place.lon), timezone: 'Asia/Seoul', wind_speed_unit: 'ms', forecast_days: '2',
+    latitude: String(place.lat), longitude: String(place.lon), timezone: 'Asia/Seoul', wind_speed_unit: 'ms', forecast_days: '7',
     current: 'temperature_2m,weather_code,wind_speed_10m,wind_direction_10m',
     hourly: 'temperature_2m,precipitation_probability,weather_code',
-    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
   });
   return `https://api.open-meteo.com/v1/forecast?${q}`;
 }
@@ -138,6 +138,12 @@ export function digest(raw, now = new Date()) {
     hi: Math.round(raw.daily?.temperature_2m_max?.[0]), lo: Math.round(raw.daily?.temperature_2m_min?.[0]),
     rain: raw.daily?.precipitation_probability_max?.[0] ?? (raw.hourly.precipitation_probability?.[i] ?? null),
     hours,
+    // 내일부터 6일
+    days: (raw.daily?.time ?? []).slice(1, 7).map((date, k) => ({
+      date, code: raw.daily.weather_code?.[k + 1] ?? 3,
+      hi: Math.round(raw.daily.temperature_2m_max?.[k + 1]), lo: Math.round(raw.daily.temperature_2m_min?.[k + 1]),
+      p: raw.daily.precipitation_probability_max?.[k + 1] ?? null,
+    })),
   };
 }
 const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE)); } catch { return null; } };

@@ -210,6 +210,10 @@ export function createPanels({ store, share, today, render, openItem, openSettin
         wx.hours.length > 0 && h('div.wx-hours', {}, wx.hours.map((x) => h('div.wx-hr', {},
           h('span', {}, `${x.h}시`), wxIcon(kindOf(x.code)[0]), h('b', {}, `${x.t}°`),
           h(`small${x.p >= 50 ? '.wet' : ''}`, {}, x.p != null && x.p >= 20 ? `${x.p}%` : '')))),
+        wx.days?.length > 0 && h('div.wx-days', {}, wx.days.map((x) => h('div.wx-day', {},
+          h('span.wx-dn', {}, DAYS[weekday(x.date)]), wxIcon(kindOf(x.code)[0]),
+          h(`small${x.p >= 50 ? '.wet' : ''}`, {}, x.p != null && x.p >= 20 ? `${x.p}%` : ''),
+          h('span.wx-lh', {}, h('span', {}, `${x.lo}°`), h('b', {}, `${x.hi}°`))))),
       ];
     }
     return h('section.pn.wx-pn', { 'data-pn': 'wx' }, grip('날씨', place.name, 'wx'), body);
