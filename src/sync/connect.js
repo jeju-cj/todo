@@ -6,6 +6,7 @@ export async function markAllForUpload({ store, blobs }, { keepBase = false } = 
   store.forgetRemote();
   store.saveBox('gcal', { doc: null, etag: null, state: '' });
   store.saveBox('english', { doc: null, etag: null, state: '' });
+  store.saveBox('chinese', { doc: null, etag: null, state: '' });
   if (!keepBase) store.saveBox('memos', { ...store.box('memos'), base: {} });
   store.saveBox('settings', { ...store.box('settings'), pending: true });
   store.saveBox('files', { ...store.box('files'), removed: {} });

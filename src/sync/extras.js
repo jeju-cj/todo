@@ -1,4 +1,4 @@
-// todos.json 밖의 것: memos.json, settings.json, gcal.json·english.json(읽기만), 첨부 파일.
+// todos.json 밖의 것: memos.json, settings.json, gcal.json·english.json·chinese.json(읽기만), 첨부 파일.
 import { isFilePath, liveAttachments } from '../core/attach.js';
 import { companion } from '../core/companion.js';
 import { expiredTrash, keptPhotoIds, mergeMemos, purgeMemos, wipeMemo } from '../core/memos.js';
@@ -146,16 +146,16 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
     }
   }
 
-  // 오늘의 영어는 피클이 올린 english.json을 읽기만 한다. 읽지 못해도 동기화는 계속한다.
-  async function english(cfg) {
+  // 오늘의 영어·중국어는 피클이 올린 english.json·chinese.json을 읽기만 한다. 읽지 못해도 동기화는 계속한다.
+  async function readOnly(cfg, name) {
     try {
-      const b = store.box('english', cfg.path);
-      const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, path: companion(cfg.path, 'english'), etag: b.doc ? b.etag : null, list: 'days' });
-      if (res.type === 'ok') store.saveBox('english', { doc: res.doc, etag: res.etag, state: 'ok' }, cfg.path);
-      else if (res.type === 'missing') store.saveBox('english', { doc: null, etag: null, state: 'none' }, cfg.path);
-      else store.saveBox('english', { ...b, state: 'ok' }, cfg.path);
+      const b = store.box(name, cfg.path);
+      const res = await remoteFor(cfg).pull(fetchFn, { ...cfg, path: companion(cfg.path, name), etag: b.doc ? b.etag : null, list: 'days' });
+      if (res.type === 'ok') store.saveBox(name, { doc: res.doc, etag: res.etag, state: 'ok' }, cfg.path);
+      else if (res.type === 'missing') store.saveBox(name, { doc: null, etag: null, state: 'none' }, cfg.path);
+      else store.saveBox(name, { ...b, state: 'ok' }, cfg.path);
     } catch (error) {
-      store.saveBox('english', { ...store.box('english', cfg.path), state: 'error' }, cfg.path);
+      store.saveBox(name, { ...store.box(name, cfg.path), state: 'error' }, cfg.path);
       if (error.kind !== 'error') throw error;
     }
   }
@@ -187,7 +187,7 @@ export function createExtras({ store, blobs, fetchFn = (...a) => fetch(...a), no
       await memos(cfg);
       await settings(cfg);
       if (cfg.provider !== 'google') await gcal(cfg); // 구글 일정 파일은 GitHub 저장소에만 있다
-      if (cfg.provider !== 'google') await english(cfg);
+      if (cfg.provider !== 'google') { await readOnly(cfg, 'english'); await readOnly(cfg, 'chinese'); }
       await removals(cfg);
     },
     isUploading: (id) => uploading.has(id),

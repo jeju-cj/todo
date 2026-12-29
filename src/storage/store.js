@@ -17,6 +17,7 @@ const BOXES = {
   settings: () => ({ doc: { schema: 1, updatedAt: 0 }, pending: false, sha: null, etag: null }),
   gcal: () => ({ doc: null, etag: null, state: '' }), // doc이 null이면 gcal.json이 없거나 아직 읽지 않음
   english: () => ({ doc: null, etag: null, state: '' }), // 오늘의 영어(english.json, 피클이 올림). 읽기만
+  chinese: () => ({ doc: null, etag: null, state: '' }), // 오늘의 중국어(chinese.json). 읽기만
   files: () => ({ state: {}, removed: {} }),
 };
 export const isValidPath = (p) => /^[\w-][\w.-]*(\/[\w-][\w.-]*)*\.json$/.test(p);
@@ -128,7 +129,7 @@ export function createStore(storage) {
     forgetRemote() {
       const state = load();
       save({ ...state, sha: null, etag: null });
-      for (const name of ['memos', 'settings', 'gcal', 'english']) saveBox(name, { ...box(name), sha: null, etag: null });
+      for (const name of ['memos', 'settings', 'gcal', 'english', 'chinese']) saveBox(name, { ...box(name), sha: null, etag: null });
     },
   };
 }

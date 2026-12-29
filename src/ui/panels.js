@@ -193,27 +193,31 @@ export function createPanels({ store, share, today, render, openItem, openSettin
       } }, icon('plus'), '습관'));
   }
 
-  /* ---------- 오늘의 영어: 피클이 매일 올리는 english.json ---------- */
-  function englishBlock() {
+  /* ---------- 오늘의 영어·중국어: 피클이 매일 올리는 english.json, chinese.json ---------- */
+  function langBlock(key, boxName, title, lang) {
     let box = null;
-    try { box = store.box('english'); } catch { /* 읽지 못하면 비어 있는 것으로 */ }
+    try { box = store.box(boxName); } catch { /* 읽지 못하면 비어 있는 것으로 */ }
     const pick = pickEnglish(box?.doc, today());
     let body;
     if (!pick) {
-      body = h('p.pn-empty', {}, box?.state === 'error' ? '오늘의 영어를 불러오지 못했어요.' : '아직 올라온 표현이 없어요.');
+      body = h('p.pn-empty', {}, box?.state === 'error' ? `${title}를 불러오지 못했어요.` : '아직 올라온 표현이 없어요.');
     } else {
       const x = pick.entry;
-      body = h('div.en', {},
+      const t = (v) => (typeof v === 'string' && v.trim() ? v : null);
+      body = h(`div.en.en-${lang}`, {},
         pick.date !== today() && h('small.en-old', {}, `${short(pick.date)} 표현`),
-        h('b.en-ph', { lang: 'en' }, String(x.phrase)),
-        x.pron && h('small.en-pr', {}, String(x.pron)),
-        x.meaning && h('p.en-me', {}, String(x.meaning)),
-        x.example && h('p.en-ex', { lang: 'en' }, String(x.example)),
-        x.exampleKo && h('p.en-ko', {}, String(x.exampleKo)),
-        x.tip && h('p.en-tip', {}, String(x.tip)));
+        h('b.en-ph', { lang }, String(x.phrase)),
+        t(x.pinyin) && h('small.en-py', { lang: 'zh-Latn' }, x.pinyin),
+        t(x.pron) && h('small.en-pr', {}, x.pron),
+        t(x.meaning) && h('p.en-me', {}, x.meaning),
+        t(x.example) && h('p.en-ex', { lang }, x.example, t(x.examplePinyin) && h('span.en-expy', { lang: 'zh-Latn' }, x.examplePinyin)),
+        t(x.exampleKo) && h('p.en-ko', {}, x.exampleKo),
+        t(x.tip) && h('p.en-tip', {}, x.tip));
     }
-    return h('section.pn.en-pn', { 'data-pn': 'en' }, grip('오늘의 영어'), body);
+    return h(`section.pn.en-pn`, { 'data-pn': key }, grip(title), body);
   }
+  const englishBlock = () => langBlock('en', 'english', '오늘의 영어', 'en');
+  const chineseBlock = () => langBlock('zh', 'chinese', '오늘의 중국어', 'zh');
 
   /* ---------- 시계 ---------- */
   function clockBlock() {
@@ -381,8 +385,8 @@ export function createPanels({ store, share, today, render, openItem, openSettin
   }
 
   /* ---------- 끌어서 옮기기: 패널 제목을 잡고 왼쪽·오른쪽 칸 어디로든. 배치는 settings.json의 panelLayout ---------- */
-  const KEYS = ['en', 'clock', 'wx', 'tl', 'wk', 'ann', 'habit'];
-  const DEFAULT = { left: ['en', 'habit'], right: ['clock', 'wx', 'ann', 'tl', 'wk'] }; // 시계·날씨 맨 위, D-day는 타임라인 위
+  const KEYS = ['en', 'zh', 'clock', 'wx', 'tl', 'wk', 'ann', 'habit'];
+  const DEFAULT = { left: ['en', 'zh', 'habit'], right: ['clock', 'wx', 'ann', 'tl', 'wk'] }; // 시계·날씨 맨 위, D-day는 타임라인 위
   function layout() {
     const saved = shared().panelLayout;
     const clean = (list) => (Array.isArray(list) ? list.filter((k, i) => KEYS.includes(k) && list.indexOf(k) === i) : []);
@@ -392,8 +396,9 @@ export function createPanels({ store, share, today, render, openItem, openSettin
     // 새로 생긴 패널: 시계·날씨는 오른쪽 맨 위, 나머지는 기본 쪽 끝
     const fresh = KEYS.filter((k) => !left.includes(k) && !right.includes(k));
     right.unshift(...fresh.filter((k) => k === 'clock' || k === 'wx'));
-    left.unshift(...fresh.filter((k) => k === 'en')); // 오늘의 영어는 왼쪽 맨 위
-    for (const k of fresh) if (k !== 'clock' && k !== 'wx' && k !== 'en') (DEFAULT.left.includes(k) ? left : right).push(k);
+    // 오늘의 영어·중국어는 왼쪽 위(영어 바로 아래에 중국어)
+    for (const k of ['zh', 'en']) if (fresh.includes(k)) { const at = k === 'zh' && left.includes('en') ? left.indexOf('en') + 1 : 0; left.splice(at, 0, k); }
+    for (const k of fresh) if (!['clock', 'wx', 'en', 'zh'].includes(k)) (DEFAULT.left.includes(k) ? left : right).push(k);
     return { left, right };
   }
   let dragging = null;
@@ -419,7 +424,7 @@ export function createPanels({ store, share, today, render, openItem, openSettin
       onmousedown: (e) => e.stopPropagation(),
       onclick: (e) => { const key = e.currentTarget.closest('[data-pn]')?.dataset.pn; if (key) setHidden(key, true); } }, icon('x')));
   }
-  const NAMES = { en: '오늘의 영어', clock: '시계', wx: '날씨', ann: '기념일·D-day', tl: '하루 타임라인', wk: '이번 주', habit: '습관' };
+  const NAMES = { en: '오늘의 영어', zh: '오늘의 중국어', clock: '시계', wx: '날씨', ann: '기념일·D-day', tl: '하루 타임라인', wk: '이번 주', habit: '습관' };
   const hidden = () => (Array.isArray(shared().panelHidden) ? shared().panelHidden.filter((k) => KEYS.includes(k)) : []);
   function setHidden(key, off) {
     if (editing) stopEditing();
@@ -480,6 +485,7 @@ export function createPanels({ store, share, today, render, openItem, openSettin
       ann: anniversaryBlock,
       habit: habitBlock,
       en: englishBlock,
+      zh: chineseBlock,
       clock: clockBlock,
       wx: wxBlock,
     };
