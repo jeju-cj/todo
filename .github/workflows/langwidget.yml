@@ -1,0 +1,43 @@
+name: 오늘의 외국어 위젯 APK
+on:
+  push:
+    paths: ['langwidget/**', '.github/workflows/langwidget.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: langwidget, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: 서명 키 준비 (비밀 문구 SIGN_SEED로 늘 같은 키)
+        env: { SIGN_SEED: '${{ secrets.SIGN_SEED }}' }
+        run: |
+          if [ -n "$SIGN_SEED" ]; then
+            pip install -q cryptography
+            PW=$(python3 langwidget/tools/derive_key.py "$RUNNER_TEMP/release.p12")
+            echo "::add-mask::$PW"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "SIGNED=fixed" >> "$GITHUB_ENV"
+          else
+            echo "SIGNED=temp" >> "$GITHUB_ENV"
+          fi
+      - name: APK 빌드
+        env: { VERSION_CODE: '${{ github.run_number }}' }
+        run: gradle -p langwidget assembleRelease --no-daemon
+      - name: 이름 붙이기
+        run: cp langwidget/app/build/outputs/apk/release/app-release.apk lang-widget.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: lang-widget.apk, path: lang-widget.apk }
+      - name: 내려받기 페이지에 올리기
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if [ "$SIGNED" = fixed ]; then NOTE="폰에서 lang-widget.apk 를 눌러 받아 설치하세요. 다음 버전도 지우지 않고 덮어 설치돼요."; else NOTE="임시 서명판이에요. 서명 문구(SIGN_SEED)를 넣은 뒤 나오는 버전은 지우고 다시 설치해야 해요."; fi
+          gh release delete lang-widget --yes --cleanup-tag || true
+          gh release create lang-widget lang-widget.apk --title "오늘의 외국어 위젯 APK" --notes "$NOTE" --latest

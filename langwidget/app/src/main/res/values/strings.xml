@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">오늘의 외국어</string>
+    <string name="en_name">오늘의 영어</string>
+    <string name="zh_name">오늘의 중국어</string>
+    <string name="en_desc">피클이 올린 오늘의 영어 표현</string>
+    <string name="zh_desc">피클이 올린 오늘의 중국어 표현</string>
+</resources>
