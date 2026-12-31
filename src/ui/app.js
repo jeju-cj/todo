@@ -1448,7 +1448,9 @@ export function startApp({ store, sync, blobs, extras }) {
   });
   // Ctrl+P도 같은 모양으로 인쇄한다(오늘·날짜 화면).
   addEventListener('beforeprint', guard(() => {
-    const date = !ui.sheet && !ui.settings && !ui.rename && printDate();
+    const open = !ui.sheet && !ui.settings && !ui.rename;
+    if (open && memo.isOpen() && !memo.viewing()) return fillPrint(memo.printData());
+    const date = open && printDate();
     fillPrint(date ? printData(date) : null);
   }));
   // 안드로이드 위젯에서 들어오는 신호

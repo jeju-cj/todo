@@ -2,7 +2,7 @@
 import { isLate, dueOf, onDay, openFirst, todayView } from '../core/filters.js';
 import { eventsOn, eventTime, eventTitle, STALE_MS } from '../core/gcal.js';
 import { holidayName } from '../core/holidays.js';
-import { memosOn, titleOf } from '../core/memos.js';
+import { kindOf, memosOn, parseBody, TEMPLATES, titleOf } from '../core/memos.js';
 import { quoteFor } from '../core/quotes.js';
 import { addDays, daysInMonth, localDate, makeDate, parts, weekday } from '../core/dates.js';
 import { h, replace } from './dom.js';
@@ -91,9 +91,32 @@ export function printSheet({ date, today, items, memos, events, updatedAt, quote
     quote && h('footer', {}, h('div', {}, quote.text, quote.source && h('small', {}, quote.source))));
 }
 
+// 메모 한 장(A4 세로, 흑백). 소제목·체크·글머리표를 종이에 맞게 옮기고, 남는 칸은 적을 곳.
+// data: {memo, photo(id) → 이미지 주소 또는 null}
+export function memoSheet({ memo, photo = () => null }) {
+  const meta = [memo.date && `${parts(memo.date).y}년 ${monthDay(memo.date)} (${dayName(memo.date)})`,
+    memo.client, TEMPLATES[kindOf(memo)]?.label].filter(Boolean);
+  const lines = parseBody(memo.body);
+  while (lines.length && lines.at(-1).type === 'text' && !lines.at(-1).text.trim()) lines.pop();
+  const body = lines.map((l) => {
+    if (l.type === 'head') return h('h2', {}, l.text);
+    if (l.type === 'check') return h(`div.pm-ck${l.done ? '.done' : ''}`, {}, h('i', {}, l.done ? '✓' : ''), h('span', {}, l.text));
+    if (l.type === 'bullet') return h('div.pm-bl', {}, h('i', {}, '•'), h('span', {}, l.text));
+    if (l.type === 'photo') {
+      const src = photo(l.id);
+      return src ? h('img.pm-ph', { src, alt: l.alt || '사진' }) : h('p.pm-tx', {}, '(사진)');
+    }
+    return l.text.trim() ? h('p.pm-tx', {}, l.text) : h('p.pm-gap');
+  });
+  return h('div.pr.pm', {},
+    h('header', {}, h('div', {}, h('h1', {}, titleOf(memo)), meta.length > 0 && h('p', {}, meta.join('  ·  ')))),
+    h('div.pm-body', {}, body),
+    h('div.pr-write', {}, h('h2', {}, '적을 곳'), h('div.pr-lines', {}, Array.from({ length: 30 }, () => h('i')))));
+}
+
 export function fillPrint(data) {
   const root = document.getElementById('print');
-  replace(root, data && printSheet(data));
+  replace(root, data && (data.memo ? memoSheet(data) : printSheet(data)));
   document.body.classList.toggle('has-sheet', !!data);
 }
 

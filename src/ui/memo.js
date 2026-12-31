@@ -15,6 +15,7 @@ import { stampAfter } from '../core/items.js';
 import { h, icon, replace } from './dom.js';
 import { clock, longDate, monthDay, shortDate } from './format.js';
 import { preparePhotos } from './files.js';
+import { fillPrint, printNow } from './print.js';
 import { enterEditor, leaveEditor } from './motion.js';
 
 const NO_CLIENT = '거래처 없음';
@@ -705,6 +706,12 @@ export function createMemoUi(ctx) {
       onclick: () => { ed.patch.kind = kind; changed(); persist(); renderEditor(); },
     })));
   }
+  // 출력: 지금 보고 있는 내용 그대로(저장 전 글자 포함). 사진은 이 기기에 받아 둔 것만 찍힌다.
+  const printData = () => ed && { memo: { ...record(), ...value() }, photo: (id) => { const att = findPhoto(id)?.att; return att ? files.cached(att.id) || null : null; } };
+  const printMemo = () => {
+    fillPrint(printData());
+    printNow();
+  };
   const more = () => attach.sheetMenu(titleOf(value()), null, [
     { key: 'me-copy', icon: 'copy', label: '전체 복사', onclick: async () => {
       toast(await files.copy(copyText(value())) ? '메모 전체를 복사했어요' : '복사하지 못했어요');
@@ -713,6 +720,7 @@ export function createMemoUi(ctx) {
       const shared = await files.shareText(titleOf(value()), `${ed.draft.title ? `${ed.draft.title}\n\n` : ''}${shareBody(value().body)}`);
       if (!shared) toast('내용을 복사했습니다');
     } },
+    { key: 'me-print', icon: 'print', label: '출력', onclick: printMemo },
     { key: 'me-link', icon: 'link', label: '메모 연결', submenu: true, onclick: pickLink },
     ed.exists && store.config().provider !== 'google' && { key: 'me-hist', icon: 'doc', label: '이전 버전', submenu: true, onclick: pickVersion },
     !canTemplate() && { key: 'me-tpl', icon: 'note', label: '템플릿 넣기', submenu: true, onclick: templateMenu },
@@ -1074,5 +1082,6 @@ export function createMemoUi(ctx) {
     flush: () => persist(),
     isOpen: () => !!ed,
     openId: () => ed?.id,
+    printData,
   };
 }
